@@ -1,0 +1,64 @@
+{%- comment -%}
+  Outputs "1" when an enabled product-level gate (product, collection, store,
+  vendor or product tag) covers `product` and the visitor doesn't pass it.
+  Used by the Protected price / add to cart blocks, which work in any protect mode.
+
+  Params: product.
+{%- endcomment -%}
+{%- liquid
+  assign cfg = app.metafields.gatewise.config.value
+  assign p_id = product.id | append: ''
+  assign p_vendor = product.vendor | downcase
+  assign p_tags = product.tags | join: '|' | downcase | prepend: '|' | append: '|'
+  assign p_cols = product.collections | map: 'id' | join: '|' | prepend: '|' | append: '|'
+  assign checked_unlocked = false
+  assign denied = false
+
+  for gate in cfg.gates
+    assign covers = false
+    case gate.type
+      when 'store'
+        assign covers = true
+      when 'product'
+        if gate.ids contains p_id
+          assign covers = true
+        endif
+      when 'vendor'
+        if gate.ids contains p_vendor
+          assign covers = true
+        endif
+      when 'collection', 'product_tag'
+        assign hay = p_cols
+        if gate.type == 'product_tag'
+          assign hay = p_tags
+        endif
+        for id in gate.ids
+          assign needle = '|' | append: id | append: '|'
+          if hay contains needle
+            assign covers = true
+            break
+          endif
+        endfor
+    endcase
+    unless covers
+      continue
+    endunless
+
+    unless checked_unlocked
+      capture unlocked
+        render 'gw_unlocked'
+      endcapture
+      assign checked_unlocked = true
+    endunless
+    capture open
+      render 'gw_open', gate: gate, unlocked: unlocked
+    endcapture
+    if open == blank
+      assign denied = true
+      break
+    endif
+  endfor
+  if denied
+    echo '1'
+  endif
+-%}

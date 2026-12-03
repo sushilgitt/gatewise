@@ -12,8 +12,27 @@ export interface Messages {
   checkout: string;
 }
 
+/**
+ * Hides payment methods whose name contains one of `methods` when the customer
+ * is missing (or has) one of `tags`. Mirrors extensions/payment-rules.
+ */
+export interface PaymentRule {
+  methods: string[];
+  when: "missing_tag" | "has_tag";
+  tags: string[];
+}
+
+export interface ApprovalSettings {
+  enabled: boolean;
+  pendingTag: string;
+  approvedTag: string;
+  rejectedTag: string;
+}
+
 export interface ShopSettings {
   messages: Messages;
+  paymentRules: PaymentRule[];
+  approval: ApprovalSettings;
   /** Per-locale overrides keyed by ISO code ("fr", "pt-br"); missing keys use `messages`. */
   translations: Record<string, Partial<Messages>>;
 }
@@ -47,6 +66,13 @@ export const DEFAULT_SETTINGS: ShopSettings = {
     checkout: "{title} isn't available for your account.",
   },
   translations: {},
+  paymentRules: [],
+  approval: {
+    enabled: false,
+    pendingTag: "pending-approval",
+    approvedTag: "approved",
+    rejectedTag: "rejected",
+  },
 };
 
 const MESSAGE_KEYS = Object.keys(DEFAULT_SETTINGS.messages) as (keyof Messages)[];
@@ -62,6 +88,9 @@ function cleanMessages(raw: unknown): Partial<Messages> {
   return out;
 }
 
+const cleanList = (list: unknown) =>
+  Array.isArray(list) ? [...new Set(list.map((v) => String(v).trim().toLowerCase()).filter(Boolean))] : [];
+
 /** Reads stored settings, filling gaps with defaults and dropping unknown keys. */
 export function getSettings(raw: unknown): ShopSettings {
   const s = (raw ?? {}) as Partial<ShopSettings>;
@@ -71,8 +100,26 @@ export function getSettings(raw: unknown): ShopSettings {
     const code = locale.toLowerCase();
     if (LOCALE.test(code) && Object.keys(clean).length) translations[code] = clean;
   }
+  const paymentRules = (Array.isArray(s.paymentRules) ? s.paymentRules : [])
+    .map(
+      (r): PaymentRule => ({
+        methods: cleanList(r?.methods),
+        when: r?.when === "has_tag" ? "has_tag" : "missing_tag",
+        tags: cleanList(r?.tags),
+      }),
+    )
+    .filter((r) => r.methods.length && r.tags.length);
+  const a = { ...DEFAULT_SETTINGS.approval, ...(s.approval ?? {}) };
+  const tag = (value: unknown, fallback: string) => (typeof value === "string" && value.trim()) || fallback;
   return {
     messages: { ...DEFAULT_SETTINGS.messages, ...cleanMessages(s.messages) },
     translations,
+    paymentRules,
+    approval: {
+      enabled: a.enabled === true,
+      pendingTag: tag(a.pendingTag, DEFAULT_SETTINGS.approval.pendingTag),
+      approvedTag: tag(a.approvedTag, DEFAULT_SETTINGS.approval.approvedTag),
+      rejectedTag: tag(a.rejectedTag, DEFAULT_SETTINGS.approval.rejectedTag),
+    },
   };
 }

@@ -7,12 +7,40 @@ export const RESOURCE_TYPES = [
   { value: "blog", label: "Blogs" },
   { value: "article", label: "Blog posts" },
   { value: "store", label: "Entire store" },
+  { value: "variant", label: "Product variants" },
+  { value: "vendor", label: "Products by vendor" },
+  { value: "product_tag", label: "Products by tag" },
 ] as const;
 
 export type ResourceType = (typeof RESOURCE_TYPES)[number]["value"];
 
 /** Resource types chosen with the App Bridge resource picker. */
-export const PICKER_TYPES: ResourceType[] = ["product", "collection"];
+export const PICKER_TYPES: ResourceType[] = ["product", "collection", "variant"];
+/** Resource types whose targets are typed-in names (stored lowercased as the id). */
+export const NAMED_TYPES: ResourceType[] = ["vendor", "product_tag"];
+/** Resource types that cover products, so price/add-to-cart protection makes sense. */
+export const PRODUCT_TYPES: ResourceType[] = ["product", "collection", "store", "vendor", "product_tag"];
+/** Resource types that honour Shopify's seo.hidden metafield. */
+export const SEO_TYPES: ResourceType[] = ["product", "collection", "page", "article"];
+
+export const PROTECT_MODES = [
+  { value: "page", label: "Hide the whole page" },
+  { value: "commerce", label: "Hide price and add to cart only" },
+  { value: "sections", label: "Hide specific sections or blocks" },
+  { value: "manual", label: "Manual: only Gatewise app blocks react" },
+] as const;
+
+export type ProtectMode = (typeof PROTECT_MODES)[number]["value"];
+
+export const WEEKDAYS = [
+  { value: 1, label: "Mon" },
+  { value: 2, label: "Tue" },
+  { value: 3, label: "Wed" },
+  { value: 4, label: "Thu" },
+  { value: 5, label: "Fri" },
+  { value: 6, label: "Sat" },
+  { value: 7, label: "Sun" },
+] as const;
 /** Resource types chosen from a list we load (no App Bridge picker exists). */
 export const CONTENT_TYPES: ResourceType[] = ["page", "blog", "article"];
 
@@ -101,6 +129,59 @@ export const CONDITION_TYPES = [
     help: "Addresses or CIDR ranges, for example 203.0.113.7, 10.0.0.0/8.",
   },
   {
+    value: "order_count",
+    group: "Customer history",
+    label: "Customer has placed at least N orders",
+    input: "number",
+  },
+  {
+    value: "purchased",
+    group: "Customer history",
+    label: "Customer has bought a product",
+    input: "products",
+    help: "Passes if they bought any of these. Run \"Sync purchase history\" in Settings once for past orders.",
+  },
+  {
+    value: "cart_product",
+    group: "Cart",
+    label: "Cart contains a product",
+    input: "products",
+  },
+  {
+    value: "cart_variant",
+    group: "Cart",
+    label: "Cart contains a variant",
+    input: "variants",
+  },
+  {
+    value: "cart_subtotal",
+    group: "Cart",
+    label: "Cart subtotal is at least",
+    input: "amount",
+    help: "In your store currency. Other currencies are converted at checkout's exchange rate.",
+  },
+  {
+    value: "date_after",
+    group: "Time",
+    label: "It's after a date",
+    input: "datetime",
+    help: "In your store's timezone.",
+  },
+  {
+    value: "date_before",
+    group: "Time",
+    label: "It's before a date",
+    input: "datetime",
+    help: "In your store's timezone.",
+  },
+  {
+    value: "schedule",
+    group: "Time",
+    label: "It's within a weekly schedule",
+    input: "schedule",
+    help: "In your store's timezone. An end time earlier than the start runs overnight.",
+  },
+  {
     value: "always",
     group: "Special",
     label: "Always permit",
@@ -167,6 +248,16 @@ export interface ConditionInput {
   prompt?: string;
   /** secret_link: the code in the link. */
   code?: string;
+  /** products / variants inputs: display titles, parallel to values (gids). */
+  titles?: string[];
+  /** amount (store currency) or number (order count). */
+  amount?: number;
+  /** datetime: local "YYYY-MM-DDTHH:MM" in the store's timezone. */
+  at?: string;
+  /** schedule: ISO weekdays (1 = Monday) and a local "HH:MM" window. */
+  days?: number[];
+  from?: string;
+  to?: string;
 }
 
 export interface RuleInput {
@@ -180,6 +271,10 @@ export interface GateInput {
   enabled: boolean;
   hideFromLists: boolean;
   hideNavLinks: boolean;
+  protect: ProtectMode;
+  /** protect = sections: CSS selectors, one per line. */
+  sectionSelectors: string;
+  seoHidden: boolean;
   deniedAction: DeniedAction;
   deniedMessage: string;
   redirectUrl: string;
@@ -202,6 +297,8 @@ export function newCondition(type: ConditionType = "tag"): ConditionInput {
     values: [],
     inverted: false,
     ...(type === "secret_link" ? { code: newUid() } : {}),
+    ...(type === "order_count" ? { amount: 1 } : {}),
+    ...(type === "schedule" ? { days: [1, 2, 3, 4, 5], from: "09:00", to: "17:00" } : {}),
   };
 }
 
@@ -233,6 +330,9 @@ export function emptyGate(): GateInput {
     enabled: true,
     hideFromLists: false,
     hideNavLinks: false,
+    protect: "page",
+    sectionSelectors: "",
+    seoHidden: false,
     deniedAction: "login",
     deniedMessage: "",
     redirectUrl: "",
@@ -254,6 +354,8 @@ export function legacyId(gid: string) {
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Human-readable problems with a gate; empty when it can be saved. */
 export function validateGate(gate: GateInput): string[] {
@@ -266,6 +368,16 @@ export function validateGate(gate: GateInput): string[] {
   }
   if (gate.deniedAction === "redirect" && !/^(https?:\/\/|\/)/.test(gate.redirectUrl.trim())) {
     errors.push("The redirect URL must start with / or https://.");
+  }
+  if (!PROTECT_MODES.some((p) => p.value === gate.protect)) {
+    errors.push("Choose how the gate protects pages.");
+  } else if (gate.protect === "commerce" && !PRODUCT_TYPES.includes(gate.resourceType)) {
+    errors.push("Hiding price and add to cart only works for gates that cover products.");
+  } else if (gate.protect === "sections" && !gate.sectionSelectors.trim()) {
+    errors.push("List at least one section or block selector to hide.");
+  }
+  if (/[<>{}]/.test(gate.sectionSelectors)) {
+    errors.push("Section selectors can't contain <, >, { or }.");
   }
   gate.rules.forEach((rule, r) => {
     const where = (i: number) => `Rule ${r + 1}, condition ${i + 1}`;
@@ -291,6 +403,19 @@ export function validateGate(gate: GateInput): string[] {
         errors.push(`${where(i)}: the secret link is missing its code.`);
       } else if (c.minutes !== undefined && !(Number.isInteger(c.minutes) && c.minutes >= 0)) {
         errors.push(`${where(i)}: unlock duration must be a whole number of minutes.`);
+      } else if ((meta.input === "products" || meta.input === "variants") && c.values.length === 0) {
+        errors.push(`${where(i)}: pick at least one item.`);
+      } else if (meta.input === "number" && !(Number.isInteger(c.amount) && c.amount! >= 1)) {
+        errors.push(`${where(i)}: enter a whole number of at least 1.`);
+      } else if (meta.input === "amount" && !(typeof c.amount === "number" && c.amount >= 0)) {
+        errors.push(`${where(i)}: enter an amount.`);
+      } else if (meta.input === "datetime" && !LOCAL_DATETIME.test(c.at ?? "")) {
+        errors.push(`${where(i)}: enter a date and time.`);
+      } else if (
+        meta.input === "schedule" &&
+        (!c.days?.length || !HHMM.test(c.from ?? "") || !HHMM.test(c.to ?? "") || c.from === c.to)
+      ) {
+        errors.push(`${where(i)}: pick days and different start and end times.`);
       }
     });
   });

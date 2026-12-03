@@ -1,13 +1,24 @@
-# $tags / $collectionIds come from the Validation's $app:vars metafield (app/lib/compile.ts).
-query CartValidationsGenerateRunInput($tags: [String!] = [], $collectionIds: [ID!] = []) {
+# Variables come from the Validation's $app:vars metafield (app/lib/compile.ts).
+# d0 / w0s / w0e are the time slots; the defaults are never-matching placeholders.
+query CartValidationsGenerateRunInput(
+  $tags: [String!] = []
+  $productTags: [String!] = []
+  $collectionIds: [ID!] = []
+  $d0: DateTimeWithoutTimezone = "2000-01-01T00:00:00"
+  $w0s: TimeWithoutTimezone = "00:00:00"
+  $w0e: TimeWithoutTimezone = "00:00:01"
+) {
   validation {
     config: metafield(namespace: "$app", key: "config") {
       jsonValue
     }
   }
+  presentmentCurrencyRate
   shop {
     localTime {
       date
+      d0: dateTimeAfter(dateTime: $d0)
+      w0: timeBetween(startTime: $w0s, endTime: $w0e)
     }
   }
   localization {
@@ -20,9 +31,18 @@ query CartValidationsGenerateRunInput($tags: [String!] = [], $collectionIds: [ID
     tokens: attribute(key: "_gw") {
       value
     }
+    cost {
+      subtotalAmount {
+        amount
+      }
+    }
     buyerIdentity {
       customer {
         email
+        numberOfOrders
+        purchased: metafield(namespace: "$app:gatewise", key: "purchased") {
+          jsonValue
+        }
         hasTags(tags: $tags) {
           tag
           hasTag
@@ -37,6 +57,11 @@ query CartValidationsGenerateRunInput($tags: [String!] = [], $collectionIds: [ID
           product {
             id
             title
+            vendor
+            productTags: hasTags(tags: $productTags) {
+              tag
+              hasTag
+            }
             inCollections(ids: $collectionIds) {
               collectionId
               isMember

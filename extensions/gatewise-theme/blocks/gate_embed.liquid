@@ -6,6 +6,10 @@
   for this visitor, and hands the result to assets/gatewise.js. Page matching is
   in snippets/gw_applies.liquid, access rules in snippets/gw_open.liquid, and
   unlock tokens in snippets/gw_unlocked.liquid.
+
+  Protect modes (gate.pm): page hides the page content, commerce hides price and
+  buy buttons, sections hides the gate's CSS selectors, manual leaves it to the
+  Protected price / add to cart / content blocks. Variant gates hide variants.
 {%- endcomment -%}
 {%- liquid
   assign cfg = app.metafields.gatewise.config.value
@@ -16,6 +20,10 @@
   assign gw_idx = -1
   assign gw_hide = ''
   assign gw_nav = ''
+  assign gw_commerce = false
+  assign gw_cidx = -1
+  assign gw_sel = ''
+  assign gw_variants = ''
 
   assign main_sel = block.settings.content_selector | strip | remove: '<' | remove: '>' | remove: '{' | remove: '}'
   if main_sel == blank
@@ -27,7 +35,11 @@
       render 'gw_applies', gate: gate, product: product, collection: collection, page: page, blog: blog, article: article
     endcapture
     assign applies = applies | strip
-    unless applies == '1' or gate.hide or gate.nav
+    assign var_gate = false
+    if gate.type == 'variant' and template.name == 'product'
+      assign var_gate = true
+    endif
+    unless applies == '1' or gate.hide or gate.nav or var_gate
       continue
     endunless
 
@@ -38,9 +50,34 @@
       continue
     endif
 
-    if applies == '1' and gw_denied == false
-      assign gw_denied = true
-      assign gw_idx = forloop.index0
+    if var_gate
+      for v in product.variants
+        assign vid = v.id | append: ''
+        if gate.ids contains vid
+          assign gw_variants = gw_variants | append: vid | append: ','
+        endif
+      endfor
+    endif
+
+    if applies == '1'
+      case gate.pm
+        when 'commerce'
+          assign gw_commerce = true
+          if gw_cidx == -1
+            assign gw_cidx = forloop.index0
+          endif
+        when 'sections'
+          if gate.sel != blank
+            assign gw_sel = gw_sel | append: gate.sel | append: ', '
+          endif
+        when 'manual'
+          # The theme blocks decide.
+        else
+          if gw_denied == false
+            assign gw_denied = true
+            assign gw_idx = forloop.index0
+          endif
+      endcase
     endif
 
     if gate.type == 'product' or gate.type == 'collection' or gate.type == 'page' or gate.type == 'blog'
@@ -61,7 +98,15 @@
   assign gw_url = ''
   assign remote_js = ''
   assign remote_seen = '|'
+  # A page-level denial wins; otherwise the commerce prompt shows next to the hidden buy buttons.
+  assign gw_mode = ''
   if gw_denied
+    assign gw_mode = 'page'
+  elsif gw_commerce
+    assign gw_mode = 'commerce'
+    assign gw_idx = gw_cidx
+  endif
+  if gw_mode != blank
     assign dg = cfg.gates[gw_idx]
     assign gw_act = dg.act
     assign gw_msg = dg.msg
@@ -88,7 +133,7 @@
       endfor
     endfor
     if gw_act == 'redirect'
-      if gw_url == blank or gw_url == request.path
+      if gw_url == blank or gw_url == request.path or gw_mode == 'commerce'
         assign gw_act = 'message'
       endif
     endif
@@ -119,10 +164,21 @@
     .gatewise-denied { visibility: visible !important; }
   </style>
 {%- endif -%}
-{%- if gw_denied or gw_hide != blank or gw_nav != blank -%}
+{%- if gw_commerce and gw_denied == false -%}
+  <style>
+    form[action*="/cart/add"], .shopify-payment-button, .product__info-container .price, .product .price,
+    .product__price, .product-price, .price__container, [data-product-price] { display: none !important; }
+  </style>
+{%- endif -%}
+{%- if gw_sel != blank -%}
+  <style>{{ gw_sel | remove_last: ', ' }} { display: none !important; }</style>
+{%- endif -%}
+{%- if gw_mode != blank or gw_hide != blank or gw_nav != blank or gw_variants != blank -%}
   <script>
     window.Gatewise = {
       denied: {{ gw_denied | json }},
+      mode: {{ gw_mode | json }},
+      variants: {{ gw_variants | split: ',' | json }},
       action: {{ gw_act | json }},
       message: {{ gw_msg | json }},
       redirectUrl: {{ gw_url | json }},

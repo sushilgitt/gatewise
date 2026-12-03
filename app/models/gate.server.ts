@@ -1,12 +1,14 @@
 import type { Prisma } from "@prisma/client";
 import prisma from "../db.server";
 import {
+  SEO_TYPES,
   newUid,
   type ConditionInput,
   type ConditionType,
   type DeniedAction,
   type GateInput,
   type GateResource,
+  type ProtectMode,
   type ResourceType,
 } from "../lib/gates";
 
@@ -23,6 +25,16 @@ export function readParams(raw: unknown): ConditionParams {
     ...(Number.isInteger(minutes) && minutes > 0 ? { minutes } : {}),
     ...(p.prompt ? { prompt: String(p.prompt) } : {}),
     ...(p.code ? { code: String(p.code) } : {}),
+    ...(Array.isArray(p.titles) && p.titles.length ? { titles: p.titles.map(String) } : {}),
+    ...(p.amount !== undefined && p.amount !== null && Number.isFinite(Number(p.amount))
+      ? { amount: Number(p.amount) }
+      : {}),
+    ...(p.at ? { at: String(p.at) } : {}),
+    ...(Array.isArray(p.days) && p.days.length
+      ? { days: [...new Set(p.days.map(Number))].filter((d) => d >= 1 && d <= 7).sort() }
+      : {}),
+    ...(p.from ? { from: String(p.from) } : {}),
+    ...(p.to ? { to: String(p.to) } : {}),
   };
 }
 
@@ -65,6 +77,12 @@ function rulesCreate(input: GateInput) {
             minutes: c.minutes,
             prompt: c.type === "confirm" ? c.prompt?.trim() : undefined,
             code: c.type === "secret_link" ? c.code || newUid() : undefined,
+            titles: c.titles,
+            amount: c.amount,
+            at: c.at,
+            days: c.days,
+            from: c.from,
+            to: c.to,
           });
           return {
             position: i,
@@ -87,6 +105,9 @@ function gateData(input: GateInput) {
     enabled: input.enabled,
     hideFromLists: !isStore && input.hideFromLists,
     hideNavLinks: !isStore && input.hideNavLinks,
+    protect: input.protect,
+    sectionSelectors: input.protect === "sections" ? input.sectionSelectors.trim() : null,
+    seoHidden: SEO_TYPES.includes(input.resourceType) && input.seoHidden,
     deniedAction: input.deniedAction,
     deniedMessage: input.deniedMessage.trim() || null,
     redirectUrl: input.redirectUrl.trim() || null,
@@ -123,6 +144,9 @@ export function toGateInput(gate: GateWithRules): GateInput {
     enabled: gate.enabled,
     hideFromLists: gate.hideFromLists,
     hideNavLinks: gate.hideNavLinks,
+    protect: gate.protect as ProtectMode,
+    sectionSelectors: gate.sectionSelectors ?? "",
+    seoHidden: gate.seoHidden,
     deniedAction: gate.deniedAction as DeniedAction,
     deniedMessage: gate.deniedMessage ?? "",
     redirectUrl: gate.redirectUrl ?? "",

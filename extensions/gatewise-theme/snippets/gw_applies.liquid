@@ -2,6 +2,8 @@
   Outputs "1" when `gate` covers the page being rendered.
   Store gates honour their exceptions; account, sign-in and password pages are always open.
   Products in a gated collection are covered on their product page.
+  Vendor and product-tag gates hold lowercased names. Variant gates never cover a
+  whole page: the embed hides their variants instead.
 
   Params: gate (compiled gate), product, collection, page, blog, article (template objects).
 {%- endcomment -%}
@@ -48,6 +50,23 @@
         for gid in gate.ids
           assign needle = '|' | append: gid | append: '|'
           if in_cols contains needle
+            assign applies = true
+            break
+          endif
+        endfor
+      endif
+    when 'vendor'
+      if tpl == 'product'
+        assign vendor = product.vendor | downcase
+        if gate.ids contains vendor
+          assign applies = true
+        endif
+      endif
+    when 'product_tag'
+      if tpl == 'product'
+        for tg in product.tags
+          assign t = tg | downcase
+          if gate.ids contains t
             assign applies = true
             break
           endif

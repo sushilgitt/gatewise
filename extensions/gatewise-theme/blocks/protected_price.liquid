@@ -1,0 +1,30 @@
+{%- liquid
+  assign p = block.settings.product | default: product
+  capture denied
+    render 'gw_product_denied', product: p
+  endcapture
+  assign cfg = app.metafields.gatewise.config.value
+-%}
+<div class="gatewise-protected-price" {{ block.shopify_attributes }}>
+  {%- if p == blank -%}
+  {%- elsif denied contains '1' -%}
+    <p>{{ block.settings.message | default: cfg.msg.login | escape }}</p>
+  {%- else -%}
+    {%- assign v = p.selected_or_first_available_variant -%}
+    <span class="price">{{ v.price | money }}</span>
+    {%- if v.compare_at_price > v.price -%}
+      <s class="price--compare">{{ v.compare_at_price | money }}</s>
+    {%- endif -%}
+  {%- endif -%}
+</div>
+
+{% schema %}
+{
+  "name": "Protected price",
+  "target": "section",
+  "settings": [
+    { "type": "product", "id": "product", "label": "Product", "info": "Defaults to the page's product." },
+    { "type": "text", "id": "message", "label": "Message when hidden", "info": "Defaults to the sign-in prompt from Gatewise settings." }
+  ]
+}
+{% endschema %}

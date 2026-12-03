@@ -11,7 +11,10 @@ embedded = true
 # read_validations / write_validations: install the checkout protection function
 # write_app_proxy: /apps/gatewise for passcodes, secret links and IP checks
 # read_locales: list published languages for message translations
-scopes = "read_products,read_content,read_themes,read_validations,write_validations,write_app_proxy,read_locales"
+# write_products / write_content: seo.hidden on gated products, collections, pages and articles
+# read_orders / read_customers / write_customers: purchase history and registration approval
+# read/write_payment_customizations: payment rules function
+scopes = "write_products,write_content,read_themes,read_validations,write_validations,write_app_proxy,read_locales,read_orders,read_customers,write_customers,read_payment_customizations,write_payment_customizations"
 
 [webhooks]
 api_version = "2026-07"
@@ -23,6 +26,16 @@ api_version = "2026-07"
   [[webhooks.subscriptions]]
   uri = "/webhooks/app/scopes_update"
   topics = [ "app/scopes_update" ]
+
+  # Shopify only accepts these once the app has protected customer data access
+  # (Partner Dashboard > API access). Uncomment after approval; the handlers exist.
+  # [[webhooks.subscriptions]]
+  # uri = "/webhooks/orders/paid"
+  # topics = [ "orders/paid" ]
+  #
+  # [[webhooks.subscriptions]]
+  # uri = "/webhooks/customers/create"
+  # topics = [ "customers/create" ]
 
   [[webhooks.subscriptions]]
   uri = "/webhooks/compliance"

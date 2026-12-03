@@ -46,14 +46,14 @@ condition can be inverted.
 - [x] Customizable passcode/confirm messages with per-locale translations
 
 ### Phase 3: Commerce and wholesale
-- [ ] Protect modes: whole page, price + add to cart only, CSS sections, manual
-- [ ] App blocks: protected price, protected add to cart, protected content
-- [ ] Gate by variant, vendor or product tag
-- [ ] Cart conditions (product, variant, subtotal); history conditions (orders count, purchased)
-- [ ] Time conditions: after/before a date, weekly schedule (store timezone)
-- [ ] Payment Customization Function: hide payment methods by customer tag
-- [ ] Customer registration approval queue
-- [ ] Automatic `seo.hidden` for gated resources
+- [x] Protect modes: whole page, price + add to cart only, CSS sections, manual
+- [x] App blocks: protected price, protected add to cart, protected content
+- [x] Gate by variant, vendor or product tag
+- [x] Cart conditions (product, variant, subtotal); history conditions (orders count, purchased)
+- [x] Time conditions: after/before a date, weekly schedule (store timezone)
+- [x] Payment Customization Function: hide payment methods by customer tag
+- [x] Customer registration approval queue
+- [x] Automatic `seo.hidden` for gated resources
 
 ### Phase 4: Secure mode (needs Shopify's theme-write exemption)
 - [ ] Inject the evaluator into the theme so gated HTML is never sent

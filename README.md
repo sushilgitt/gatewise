@@ -28,8 +28,15 @@ Press `p` in the CLI to open the app in your dev store.
 ## Tests
 
 `npm test` runs the compiler tests (`app/lib/compile.test.ts`, including an end-to-end
-compile → checkout function run) and the checkout function tests
-(`extensions/checkout-gate/tests`).
+compile → checkout function run) and the tests of both functions
+(`extensions/checkout-gate/tests`, `extensions/payment-rules/tests`).
+
+## Protected customer data
+
+Purchase history ("Customer has bought a product") and registration approval use the
+`orders/paid` and `customers/create` webhooks and read customer names and emails. Shopify
+only allows them once the app is approved for protected customer data (Partner Dashboard >
+API access). After approval, uncomment the two subscriptions in `shopify.app.toml`.
 
 ## Windows: Smart App Control
 

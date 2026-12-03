@@ -7,22 +7,34 @@ const P1 = "gid://shopify/Product/1";
 const P2 = "gid://shopify/Product/2";
 const C9 = "gid://shopify/Collection/9";
 
-type Line = { product: string; title?: string; collections?: string[] };
-type Customer = { email: string; tags?: string[] } | null;
+type Line = { product: string; title?: string; collections?: string[]; variant?: string; vendor?: string; tags?: string[] };
+type Customer = { email: string; tags?: string[]; orders?: number; purchased?: string[] } | null;
 
-type Extra = { tokens?: string; country?: string; today?: string };
+type Extra = {
+  tokens?: string;
+  country?: string;
+  today?: string;
+  subtotal?: string;
+  rate?: string;
+  d0?: boolean;
+  w0?: boolean;
+};
 
 function input(config: Config | null, customer: Customer, lines: Line[], extra: Extra = {}) {
   return {
     validation: { config: config ? { jsonValue: config } : null },
-    shop: { localTime: { date: extra.today ?? "2026-12-03" } },
+    presentmentCurrencyRate: extra.rate ?? "1.0",
+    shop: { localTime: { date: extra.today ?? "2026-12-03", d0: extra.d0 ?? false, w0: extra.w0 ?? false } },
     localization: { country: { isoCode: extra.country ?? "US" } },
     cart: {
       tokens: extra.tokens ? { value: extra.tokens } : null,
+      cost: { subtotalAmount: { amount: extra.subtotal ?? "10.0" } },
       buyerIdentity: customer
         ? {
             customer: {
               email: customer.email,
+              numberOfOrders: customer.orders ?? 0,
+              purchased: customer.purchased ? { jsonValue: customer.purchased } : null,
               hasTags: (customer.tags ?? []).map((tag) => ({ tag, hasTag: true })),
             },
           }
@@ -30,10 +42,12 @@ function input(config: Config | null, customer: Customer, lines: Line[], extra: 
       lines: lines.map((l, i) => ({
         merchandise: {
           __typename: "ProductVariant",
-          id: `gid://shopify/ProductVariant/${i}`,
+          id: l.variant ?? `gid://shopify/ProductVariant/${i}`,
           product: {
             id: l.product,
             title: l.title ?? "Item",
+            vendor: l.vendor ?? "Acme",
+            productTags: (l.tags ?? []).map((tag) => ({ tag, hasTag: true })),
             inCollections: (l.collections ?? []).map((collectionId) => ({ collectionId, isMember: true })),
           },
         },
@@ -190,5 +204,72 @@ describe("location and storefront-only conditions at checkout", () => {
   test("domain and market pass at checkout (enforced on the storefront)", () => {
     const g = gate({ rules: [{ c: [{ t: "market", v: ["eu"], i: false }, { t: "domain", v: ["b2b.shop.com"], i: false }] }] });
     expect(errorsOf(cartValidationsGenerateRun(input(cfg(g), null, [{ product: P1 }])))).toEqual([]);
+  });
+});
+
+describe("phase 3: commerce gates and conditions", () => {
+  const run = (config: Config, customer: Customer, lines: Line[], extra: Extra = {}) =>
+    errorsOf(cartValidationsGenerateRun(input(config, customer, lines, extra)));
+  const buyer = { email: "a@b.co" };
+
+  test("variant gates only block the gated variant", () => {
+    const g = gate({ type: "variant", ids: ["gid://shopify/ProductVariant/77"] });
+    expect(run(cfg(g), null, [{ product: P1, variant: "gid://shopify/ProductVariant/77" }])).toHaveLength(1);
+    expect(run(cfg(g), null, [{ product: P1, variant: "gid://shopify/ProductVariant/78" }])).toEqual([]);
+  });
+
+  test("vendor and product tag gates match case-insensitively", () => {
+    expect(run(cfg(gate({ type: "vendor", ids: ["acme"] })), null, [{ product: P1, vendor: "ACME" }])).toHaveLength(1);
+    expect(run(cfg(gate({ type: "vendor", ids: ["globex"] })), null, [{ product: P1 }])).toEqual([]);
+    const tagGate = gate({ type: "product_tag", ids: ["wholesale"] });
+    expect(run(cfg(tagGate), null, [{ product: P2, tags: ["Wholesale"] }])).toHaveLength(1);
+    expect(run(cfg(tagGate), null, [{ product: P2, tags: ["retail"] }])).toEqual([]);
+  });
+
+  test("one error per product even with several variants in the cart", () => {
+    const lines = [
+      { product: P1, variant: "gid://shopify/ProductVariant/1" },
+      { product: P1, variant: "gid://shopify/ProductVariant/2" },
+    ];
+    expect(run(cfg(gate({})), null, lines)).toHaveLength(1);
+  });
+
+  test("order count and purchase history need a signed-in customer", () => {
+    const orders = gate({ rules: [{ c: [{ t: "order_count", v: [], n: 2, i: false }] }] });
+    expect(run(cfg(orders), { ...buyer, orders: 2 }, [{ product: P1 }])).toEqual([]);
+    expect(run(cfg(orders), { ...buyer, orders: 1 }, [{ product: P1 }])).toHaveLength(1);
+    const bought = gate({ rules: [{ c: [{ t: "purchased", v: ["555"], i: false }] }] });
+    expect(run(cfg(bought), { ...buyer, purchased: ["555"] }, [{ product: P1 }])).toEqual([]);
+    expect(run(cfg(bought), buyer, [{ product: P1 }])).toHaveLength(1);
+    expect(run(cfg(bought), null, [{ product: P1 }])).toHaveLength(1);
+  });
+
+  test("cart conditions use numeric ids and the store-currency subtotal", () => {
+    const withP2 = gate({ rules: [{ c: [{ t: "cart_product", v: ["2"], i: false }] }] });
+    expect(run(cfg(withP2), null, [{ product: P1 }, { product: P2 }])).toEqual([]);
+    expect(run(cfg(withP2), null, [{ product: P1 }])).toHaveLength(1);
+    const min = gate({ rules: [{ c: [{ t: "cart_subtotal", v: [], n: 100, i: false }] }] });
+    expect(run(cfg(min), null, [{ product: P1 }], { subtotal: "150.0", rate: "1.0" })).toEqual([]);
+    // 150 EUR at a rate of 2.0 is 75 in the store currency.
+    expect(run(cfg(min), null, [{ product: P1 }], { subtotal: "150.0", rate: "2.0" })).toHaveLength(1);
+  });
+
+  test("date and schedule conditions read their time slot", () => {
+    const after = gate({ rules: [{ c: [{ t: "date_after", v: [], s: 0, i: false }] }] });
+    expect(run(cfg(after), null, [{ product: P1 }], { d0: true })).toEqual([]);
+    expect(run(cfg(after), null, [{ product: P1 }], { d0: false })).toHaveLength(1);
+    const before = gate({ rules: [{ c: [{ t: "date_before", v: [], s: 0, i: false }] }] });
+    expect(run(cfg(before), null, [{ product: P1 }], { d0: false })).toEqual([]);
+    // No slot: enforced on the storefront only.
+    expect(run(cfg(gate({ rules: [{ c: [{ t: "date_after", v: [], i: false }] }] })), null, [{ product: P1 }])).toEqual([]);
+
+    // 2026-12-03 is a Thursday (ISO 4).
+    const weekdays = gate({ rules: [{ c: [{ t: "schedule", v: ["4"], s: 0, i: false }] }] });
+    expect(run(cfg(weekdays), null, [{ product: P1 }], { w0: true })).toEqual([]);
+    expect(run(cfg(weekdays), null, [{ product: P1 }], { w0: false })).toHaveLength(1);
+    expect(run(cfg(weekdays), null, [{ product: P1 }], { w0: true, today: "2026-12-05" })).toHaveLength(1);
+    const overnight = gate({ rules: [{ c: [{ t: "schedule", v: ["4"], s: 0, o: true, i: false }] }] });
+    expect(run(cfg(overnight), null, [{ product: P1 }], { w0: false })).toEqual([]);
+    expect(run(cfg(overnight), null, [{ product: P1 }], { w0: true })).toHaveLength(1);
   });
 });

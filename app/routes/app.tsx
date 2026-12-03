@@ -22,6 +22,8 @@ export default function App() {
         <s-link href="/app/gates">Gates</s-link>
         <s-link href="/app/lists">Input lists</s-link>
         <s-link href="/app/unlocks">Unlock log</s-link>
+        <s-link href="/app/payments">Payment rules</s-link>
+        <s-link href="/app/approvals">Customer approval</s-link>
         <s-link href="/app/settings">Settings</s-link>
       </s-app-nav>
       <Outlet />

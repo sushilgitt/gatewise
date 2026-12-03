@@ -13,7 +13,12 @@ import {
   CONDITION_TYPES,
   CONTENT_TYPES,
   DENIED_ACTIONS,
+  NAMED_TYPES,
   PICKER_TYPES,
+  PRODUCT_TYPES,
+  PROTECT_MODES,
+  SEO_TYPES,
+  WEEKDAYS,
   RESOURCE_TYPES,
   STORE_EXCEPTIONS,
   conditionMeta,
@@ -27,8 +32,16 @@ import {
   type DeniedAction,
   type GateInput,
   type GateResource,
+  type ProtectMode,
   type ResourceType,
 } from "../lib/gates";
+
+/** Display title for a resource picker selection ("Product - Variant" for variants). */
+function pickedTitle(r: unknown) {
+  const item = r as { id: string; title?: string; displayName?: string; product?: { title?: string } };
+  if (item.product?.title) return `${item.product.title} - ${item.title ?? ""}`;
+  return item.title ?? item.displayName ?? item.id;
+}
 
 type ContentOption = { id: string; title: string; handle: string };
 type ListOption = { id: string; name: string; kind: "passcode" | "email"; count: number };
@@ -106,6 +119,7 @@ function ConditionRow({
   onRemove: () => void;
 }) {
   const meta = conditionMeta(condition.type);
+  const shopify = useAppBridge();
   const lists = meta?.list ? inputLists.filter((l) => l.kind === meta.list) : [];
   const secretUrl = `${storeUrl.replace(/\/$/, "")}/apps/gatewise/s/${condition.code ?? ""}`;
   // Keep the raw text so typing a trailing comma doesn't get eaten.
@@ -157,6 +171,106 @@ function ConditionRow({
           />
         )}
         {meta?.input === "none" && meta.help && <s-paragraph color="subdued">{meta.help}</s-paragraph>}
+
+        {(meta?.input === "products" || meta?.input === "variants") && (
+          <s-stack gap="small">
+            {condition.values.length > 0 && (
+              <s-stack direction="inline" gap="small">
+                {condition.values.map((id, i) => (
+                  <s-chip key={id}>{condition.titles?.[i] ?? id}</s-chip>
+                ))}
+              </s-stack>
+            )}
+            <s-stack direction="inline">
+              <s-button
+                onClick={async () => {
+                  const type = meta.input === "variants" ? "variant" : "product";
+                  const picked = await shopify.resourcePicker({
+                    type,
+                    multiple: true,
+                    action: "select",
+                    selectionIds: condition.values.map((id) => ({ id })),
+                  });
+                  if (picked) {
+                    onChange({
+                      ...condition,
+                      values: picked.map((p) => p.id),
+                      titles: picked.map((p) => pickedTitle(p)),
+                    });
+                  }
+                }}
+              >
+                {condition.values.length ? "Change selection" : `Select ${meta.input}`}
+              </s-button>
+            </s-stack>
+            {meta.help && <s-paragraph color="subdued">{meta.help}</s-paragraph>}
+          </s-stack>
+        )}
+
+        {(meta?.input === "number" || meta?.input === "amount") && (
+          <s-number-field
+            label={meta.input === "number" ? "Orders" : "Amount"}
+            min={meta.input === "number" ? 1 : 0}
+            step={meta.input === "number" ? 1 : 0.01}
+            value={condition.amount === undefined ? "" : String(condition.amount)}
+            details={meta.help}
+            onInput={(e) => {
+              const raw = e.currentTarget.value;
+              onChange({ ...condition, amount: raw === "" ? undefined : Number(raw) });
+            }}
+          />
+        )}
+
+        {meta?.input === "datetime" && (
+          <s-stack direction="inline" gap="small">
+            <s-date-field
+              label="Date"
+              value={(condition.at ?? "").slice(0, 10)}
+              onChange={(e) =>
+                onChange({ ...condition, at: `${e.currentTarget.value}T${(condition.at ?? "").slice(11, 16) || "00:00"}` })
+              }
+            />
+            <s-text-field
+              label="Time (HH:MM)"
+              value={(condition.at ?? "").slice(11, 16) || "00:00"}
+              details={meta.help}
+              onInput={(e) =>
+                onChange({ ...condition, at: `${(condition.at ?? "").slice(0, 10)}T${e.currentTarget.value}` })
+              }
+            />
+          </s-stack>
+        )}
+
+        {meta?.input === "schedule" && (
+          <s-stack gap="small">
+            <s-choice-list
+              label="Days"
+              name={`days-${condition.uid}`}
+              multiple
+              values={(condition.days ?? []).map(String)}
+              onChange={(e) => onChange({ ...condition, days: [...e.currentTarget.values].map(Number).sort() })}
+            >
+              {WEEKDAYS.map((d) => (
+                <s-choice key={d.value} value={String(d.value)}>
+                  {d.label}
+                </s-choice>
+              ))}
+            </s-choice-list>
+            <s-stack direction="inline" gap="small">
+              <s-text-field
+                label="From (HH:MM)"
+                value={condition.from ?? ""}
+                onInput={(e) => onChange({ ...condition, from: e.currentTarget.value })}
+              />
+              <s-text-field
+                label="To (HH:MM)"
+                value={condition.to ?? ""}
+                onInput={(e) => onChange({ ...condition, to: e.currentTarget.value })}
+              />
+            </s-stack>
+            {meta.help && <s-paragraph color="subdued">{meta.help}</s-paragraph>}
+          </s-stack>
+        )}
 
         {meta?.list && (
           <s-select
@@ -264,7 +378,7 @@ export default function GateEditor() {
 
   const pickResources = async () => {
     const selected = await shopify.resourcePicker({
-      type: gate.resourceType as "product" | "collection",
+      type: gate.resourceType as "product" | "collection" | "variant",
       multiple: true,
       action: "select",
       selectionIds: gate.resources.map((r) => ({ id: r.id })),
@@ -275,10 +389,20 @@ export default function GateEditor() {
         selected.map((r) => ({
           id: r.id,
           handle: (r as { handle?: string }).handle ?? "",
-          title: (r as { title?: string }).title ?? r.id,
+          title: pickedTitle(r),
         })),
       );
     }
+  };
+
+  // Vendor and product-tag gates name their targets instead of picking them.
+  const [namedRaw, setNamedRaw] = useState(initial.resources.map((r) => r.title).join(", "));
+  const setNamed = (raw: string) => {
+    setNamedRaw(raw);
+    set(
+      "resources",
+      splitList(raw).map((name) => ({ id: name.toLowerCase(), handle: "", title: name })),
+    );
   };
 
   const setRules = (rules: GateInput["rules"]) => set("rules", rules);
@@ -323,9 +447,16 @@ export default function GateEditor() {
           <s-select
             label="Protects"
             value={gate.resourceType}
-            onChange={(e) =>
-              setGate((g) => ({ ...g, resourceType: e.currentTarget.value as ResourceType, resources: [] }))
-            }
+            onChange={(e) => {
+              const resourceType = e.currentTarget.value as ResourceType;
+              setNamedRaw("");
+              setGate((g) => ({
+                ...g,
+                resourceType,
+                resources: [],
+                protect: g.protect === "commerce" && !PRODUCT_TYPES.includes(resourceType) ? "page" : g.protect,
+              }));
+            }}
           >
             {RESOURCE_TYPES.map((r) => (
               <s-option key={r.value} value={r.value}>
@@ -351,7 +482,24 @@ export default function GateEditor() {
               {gate.resourceType === "collection" && (
                 <s-paragraph color="subdued">Products in a gated collection are gated too.</s-paragraph>
               )}
+              {gate.resourceType === "variant" && (
+                <s-paragraph color="subdued">
+                  Gated variants disappear from the variant picker and can&apos;t be bought. Gate a
+                  wholesale variant for retail shoppers (and the retail variant for wholesale, with an
+                  inverted rule) to run price tiers.
+                </s-paragraph>
+              )}
             </s-stack>
+          )}
+
+          {NAMED_TYPES.includes(gate.resourceType) && (
+            <s-text-field
+              label={gate.resourceType === "vendor" ? "Vendors" : "Product tags"}
+              value={namedRaw}
+              placeholder={gate.resourceType === "vendor" ? "Acme, Globex" : "wholesale, members-only"}
+              details="Comma-separated, not case-sensitive. Every product matching any of these is gated."
+              onInput={(e) => setNamed(e.currentTarget.value)}
+            />
           )}
 
           {CONTENT_TYPES.includes(gate.resourceType) &&
@@ -495,6 +643,55 @@ export default function GateEditor() {
               Add rule
             </s-button>
           </s-stack>
+        </s-stack>
+      </s-section>
+
+      <s-section heading="How to protect">
+        <s-stack gap="base">
+          <s-select
+            label="Protection"
+            value={gate.protect}
+            onChange={(e) => set("protect", e.currentTarget.value as ProtectMode)}
+          >
+            {PROTECT_MODES.filter((p) => p.value !== "commerce" || PRODUCT_TYPES.includes(gate.resourceType)).map(
+              (p) => (
+                <s-option key={p.value} value={p.value}>
+                  {p.label}
+                </s-option>
+              ),
+            )}
+          </s-select>
+          {gate.protect === "commerce" && (
+            <s-paragraph color="subdued">
+              Visitors without access still see the product, but not its price or buy buttons. Good
+              for wholesale catalogs.
+            </s-paragraph>
+          )}
+          {gate.protect === "sections" && (
+            <s-text-area
+              label="Sections or blocks to hide"
+              rows={3}
+              value={gate.sectionSelectors}
+              placeholder={"#shopify-section-template--main__featured\n.product__description"}
+              details="CSS selectors, one per line. Right-click an element and choose Inspect to find its id or class."
+              onInput={(e) => set("sectionSelectors", e.currentTarget.value)}
+            />
+          )}
+          {gate.protect === "manual" && (
+            <s-paragraph color="subdued">
+              Nothing is hidden automatically. Add Gatewise&apos;s Protected price, Protected add to cart
+              or Protected content blocks in the theme editor where you want them.
+              {!isNew && ` This gate's ID for the Protected content block: ${gateId}`}
+            </s-paragraph>
+          )}
+          {SEO_TYPES.includes(gate.resourceType) && (
+            <s-checkbox
+              label="Hide from search engines"
+              details="Sets Shopify's seo.hidden on the gated items: they get noindex and leave the sitemap."
+              checked={gate.seoHidden}
+              onChange={(e) => set("seoHidden", e.currentTarget.checked)}
+            />
+          )}
         </s-stack>
       </s-section>
 

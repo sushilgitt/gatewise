@@ -1,0 +1,4 @@
+{
+  "name": "Gatewise payment rules",
+  "description": "Hides payment methods based on customer tags."
+}

@@ -1,0 +1,22 @@
+# $tags comes from the payment customization's $app:vars metafield (app/lib/payments.server.ts).
+query CartPaymentMethodsTransformRunInput($tags: [String!] = []) {
+  paymentCustomization {
+    config: metafield(namespace: "$app", key: "config") {
+      jsonValue
+    }
+  }
+  cart {
+    buyerIdentity {
+      customer {
+        hasTags(tags: $tags) {
+          tag
+          hasTag
+        }
+      }
+    }
+  }
+  paymentMethods {
+    id
+    name
+  }
+}

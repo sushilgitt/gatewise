@@ -46,7 +46,7 @@ describe("compile", () => {
     expect(storefront.gates.map((g) => g.id)).toEqual(["g1", "g2", "g4"]);
     expect(checkout.gates.map((g) => g.id)).toEqual(["g1", "g4"]);
     expect(checkout.gates[0].ids).toEqual(["gid://shopify/Product/42"]);
-    expect(vars).toEqual({ tags: ["vip", "gold"], collectionIds: ["gid://shopify/Collection/7"] });
+    expect(vars).toEqual({ tags: ["vip", "gold"], productTags: [], collectionIds: ["gid://shopify/Collection/7"] });
   });
 
   test("oversized email lists are dropped from checkout with a warning", () => {
@@ -66,7 +66,9 @@ describe("compile", () => {
         validation: { config: { jsonValue: checkout } },
         shop: { localTime: { date: "2026-12-03" } },
         localization: { country: { isoCode: "US" } },
+        presentmentCurrencyRate: "1.0",
         cart: {
+          cost: { subtotalAmount: { amount: "10.0" } },
           tokens: null,
           buyerIdentity: tags
             ? { customer: { email: "a@b.co", hasTags: tags.map((tag) => ({ tag, hasTag: true })) } }
@@ -127,7 +129,9 @@ describe("phase 2: remote conditions, lists and tokens", () => {
         validation: { config: { jsonValue: checkout } },
         shop: { localTime: { date: new Date().toISOString().slice(0, 10) } },
         localization: { country: { isoCode: "US" } },
+        presentmentCurrencyRate: "1.0",
         cart: {
+          cost: { subtotalAmount: { amount: "10.0" } },
           tokens: tokens ? { value: tokens } : null,
           buyerIdentity: null,
           lines: [
@@ -149,5 +153,97 @@ describe("phase 2: remote conditions, lists and tokens", () => {
   test("translations are published with the storefront config", () => {
     const { storefront } = compile([], { ...DEFAULT_SETTINGS, translations: { fr: { denied: "Accès refusé" } } });
     expect(storefront.msgs).toEqual({ fr: { denied: "Accès refusé" } });
+  });
+});
+
+describe("phase 3: commerce compile", () => {
+  const cond = (type: string, params: object, inverted = false) => ({ type, params, inverted });
+  const withRule = (over: Partial<CompilableGate>, ...conditions: ReturnType<typeof cond>[]): CompilableGate => ({
+    ...base,
+    ...over,
+    rules: [{ conditions }],
+  });
+
+  test("named gates lowercase their names; variant gates keep gids at checkout", () => {
+    const vendor = withRule(
+      { id: "v", resourceType: "vendor", resources: [{ id: "acme", handle: "", title: " ACME " }] },
+      cond("always", {}),
+    );
+    const tag = withRule(
+      { id: "t", resourceType: "product_tag", resources: [{ id: "x", handle: "", title: "Wholesale" }] },
+      cond("always", {}),
+    );
+    const variant = withRule(
+      { id: "va", resourceType: "variant", resources: [{ id: "gid://shopify/ProductVariant/9", handle: "", title: "V" }] },
+      cond("always", {}),
+    );
+    const { storefront, checkout, vars } = compile([vendor, tag, variant], DEFAULT_SETTINGS);
+    expect(storefront.gates.map((g) => g.ids)).toEqual([["acme"], ["wholesale"], ["9"]]);
+    expect(checkout.gates.map((g) => g.ids)).toEqual([["acme"], ["wholesale"], ["gid://shopify/ProductVariant/9"]]);
+    expect(vars.productTags).toEqual(["wholesale"]);
+  });
+
+  test("protect mode and section selectors reach the storefront", () => {
+    const gate = { ...base, protect: "sections", sectionSelectors: "#a\n .b {x}\n\n" };
+    expect(compile([gate], DEFAULT_SETTINGS).storefront.gates[0]).toMatchObject({ pm: "sections", sel: "#a, .b x" });
+    expect(compile([base], DEFAULT_SETTINGS).storefront.gates[0]).toMatchObject({ pm: "page", sel: "" });
+  });
+
+  test("numbers, ids and money compile per target", () => {
+    const gate = withRule(
+      {},
+      cond("order_count", { amount: 3 }),
+      cond("purchased", { values: ["gid://shopify/Product/5"] }),
+      cond("cart_subtotal", { amount: 49.99 }),
+    );
+    const { storefront, checkout } = compile([gate], DEFAULT_SETTINGS);
+    expect(storefront.gates[0].rules[0].c).toEqual([
+      { t: "order_count", v: [], i: false, n: 3 },
+      { t: "purchased", v: ["5"], i: false },
+      { t: "cart_subtotal", v: [], i: false, n: 4999 },
+    ]);
+    expect(checkout.gates[0].rules[0].c[2]).toEqual({ t: "cart_subtotal", v: [], i: false, n: 49.99 });
+  });
+
+  test("dates use the store timezone; checkout gets time slots", () => {
+    const gate = withRule(
+      {},
+      cond("date_after", { at: "2026-12-24T09:00" }),
+      cond("schedule", { days: [1, 2], from: "22:00", to: "06:00" }),
+    );
+    const { storefront, checkout, vars, warnings } = compile([gate], DEFAULT_SETTINGS, { timeZone: "America/New_York" });
+    const [date, schedule] = storefront.gates[0].rules[0].c;
+    expect(date.n).toBe(Date.UTC(2026, 11, 24, 14, 0) / 1000);
+    expect(schedule).toMatchObject({ v: ["1", "2"], f: "2200", e: "0600" });
+    expect(checkout.gates[0].rules[0].c).toEqual([
+      { t: "date_after", v: [], i: false, s: 0 },
+      { t: "schedule", v: ["1", "2"], i: false, s: 0, o: true },
+    ]);
+    expect(vars).toMatchObject({ d0: "2026-12-24T09:00:00", w0s: "06:00:00", w0e: "22:00:00" });
+    expect(warnings).toEqual([]);
+  });
+
+  test("time conditions beyond the slots stay storefront-only", () => {
+    const gate = withRule({}, cond("date_after", { at: "2026-12-24T09:00" }), cond("date_before", { at: "2027-01-01T00:00" }));
+    const { checkout, warnings } = compile([gate], DEFAULT_SETTINGS);
+    expect(checkout.gates[0].rules[0].c[1].s).toBeUndefined();
+    expect(warnings[0]).toMatch(/Checkout checks up to 1 date/);
+  });
+});
+
+describe("purchase history helpers", () => {
+  test("merge keeps order, dedupes and reports changes", async () => {
+    const { mergePurchases, purchasesFromJsonl } = await import("./customers.server");
+    expect(mergePurchases(["1", "2"], ["gid://shopify/Product/2"])).toEqual({ merged: ["1", "2"], changed: false });
+    expect(mergePurchases(null, ["gid://shopify/Product/3"])).toEqual({ merged: ["3"], changed: true });
+    const jsonl = [
+      { id: "gid://shopify/Order/1", customer: { id: "gid://shopify/Customer/7" } },
+      { product: { id: "gid://shopify/Product/10" }, __parentId: "gid://shopify/Order/1" },
+      { id: "gid://shopify/Order/2", customer: null },
+      { product: { id: "gid://shopify/Product/11" }, __parentId: "gid://shopify/Order/2" },
+    ]
+      .map((r) => JSON.stringify(r))
+      .join("\n");
+    expect([...purchasesFromJsonl(jsonl)].map(([c, ids]) => [c, [...ids]])).toEqual([["gid://shopify/Customer/7", ["10"]]]);
   });
 });

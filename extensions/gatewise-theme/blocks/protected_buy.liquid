@@ -1,0 +1,42 @@
+{%- liquid
+  assign p = block.settings.product | default: product
+  capture denied
+    render 'gw_product_denied', product: p
+  endcapture
+  assign cfg = app.metafields.gatewise.config.value
+-%}
+<div class="gatewise-protected-buy" {{ block.shopify_attributes }}>
+  {%- if p == blank -%}
+  {%- elsif denied contains '1' -%}
+    <p>{{ block.settings.message | default: cfg.msg.denied | escape }}</p>
+    {%- unless customer -%}
+      <a class="button" href="{{ routes.account_login_url }}">{{ cfg.msg.loginButton | escape }}</a>
+    {%- endunless -%}
+  {%- else -%}
+    {%- form 'product', p -%}
+      <select name="id" aria-label="Variant"{% if p.has_only_default_variant %} hidden{% endif %}>
+        {%- for v in p.variants -%}
+          <option value="{{ v.id }}"{% if v == p.selected_or_first_available_variant %} selected{% endif %}{% unless v.available %} disabled{% endunless %}>
+            {{ v.title | escape }} - {{ v.price | money }}
+          </option>
+        {%- endfor -%}
+      </select>
+      <input type="number" name="quantity" value="1" min="1" aria-label="Quantity">
+      <button type="submit" class="button button--primary"{% unless p.available %} disabled{% endunless %}>
+        {{ block.settings.button_label | escape }}
+      </button>
+    {%- endform -%}
+  {%- endif -%}
+</div>
+
+{% schema %}
+{
+  "name": "Protected add to cart",
+  "target": "section",
+  "settings": [
+    { "type": "product", "id": "product", "label": "Product", "info": "Defaults to the page's product." },
+    { "type": "text", "id": "button_label", "label": "Button label", "default": "Add to cart" },
+    { "type": "text", "id": "message", "label": "Message when hidden", "info": "Defaults to the access denied message from Gatewise settings." }
+  ]
+}
+{% endschema %}

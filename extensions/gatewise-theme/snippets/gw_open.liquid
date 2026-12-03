@@ -15,6 +15,19 @@
   assign v_host = request.host | downcase
   assign v_country = localization.country.iso_code | downcase
   assign v_market = localization.market.handle | downcase
+  # Liquid dates use the store's timezone, matching how date conditions were compiled.
+  assign v_now = 'now' | date: '%s' | plus: 0
+  assign v_day = 'now' | date: '%u'
+  assign v_hhmm = 'now' | date: '%H%M' | plus: 0
+  assign v_cart_products = cart.items | map: 'product_id' | join: '|' | prepend: '|' | append: '|'
+  assign v_cart_variants = cart.items | map: 'variant_id' | join: '|' | prepend: '|' | append: '|'
+  assign v_bought = '|'
+  if customer
+    assign bought = customer.metafields['$app:gatewise'].purchased.value
+    if bought
+      assign v_bought = bought | join: '|' | prepend: '|' | append: '|'
+    endif
+  endif
 
   assign open = false
   for rule in gate.rules
@@ -63,6 +76,50 @@
         when 'market'
           if c.v contains v_market
             assign pass = true
+          endif
+        when 'order_count'
+          if customer and customer.orders_count >= c.n
+            assign pass = true
+          endif
+        when 'purchased', 'cart_product', 'cart_variant'
+          assign hay = v_bought
+          if c.t == 'cart_product'
+            assign hay = v_cart_products
+          elsif c.t == 'cart_variant'
+            assign hay = v_cart_variants
+          endif
+          if c.t != 'purchased' or customer
+            for id in c.v
+              assign needle = '|' | append: id | append: '|'
+              if hay contains needle
+                assign pass = true
+                break
+              endif
+            endfor
+          endif
+        when 'cart_subtotal'
+          if cart.items_subtotal_price >= c.n
+            assign pass = true
+          endif
+        when 'date_after'
+          if v_now >= c.n
+            assign pass = true
+          endif
+        when 'date_before'
+          if v_now < c.n
+            assign pass = true
+          endif
+        when 'schedule'
+          if c.v contains v_day
+            assign w_from = c.f | plus: 0
+            assign w_to = c.e | plus: 0
+            if w_from <= w_to
+              if v_hhmm >= w_from and v_hhmm < w_to
+                assign pass = true
+              endif
+            elsif v_hhmm >= w_from or v_hhmm < w_to
+              assign pass = true
+            endif
           endif
         when 'passcode', 'secret_link', 'confirm', 'ip'
           assign needle = '|' | append: c.id | append: '|'

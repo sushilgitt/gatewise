@@ -3,6 +3,8 @@ import prisma from "../db.server";
 import { listGates } from "../models/gate.server";
 import { loadListEntries } from "../models/inputList.server";
 import { newSecret } from "./tokens.server";
+import { syncSeo } from "./seo.server";
+import { syncPaymentRules } from "./payments.server";
 import { compile, type CheckoutConfig, type CheckoutVars } from "./compile";
 import { getSettings } from "./settings";
 
@@ -21,13 +23,13 @@ export async function gql<T = any>(graphql: GraphQL, query: string, variables?: 
   return json.data as T;
 }
 
-function assertNoUserErrors(errors: { message: string }[] | undefined, what: string) {
+export function assertNoUserErrors(errors: { message: string }[] | undefined, what: string) {
   if (errors?.length) throw new Error(`${what}: ${errors.map((e) => e.message).join("; ")}`);
 }
 
-type MetafieldInput = { ownerId: string; namespace: string; key: string; value: string; type?: string };
+export type MetafieldInput = { ownerId: string; namespace: string; key: string; value: string; type?: string };
 
-async function setMetafields(graphql: GraphQL, metafields: MetafieldInput[]) {
+export async function setMetafields(graphql: GraphQL, metafields: MetafieldInput[]) {
   const data = await gql(
     graphql,
     `#graphql
@@ -98,8 +100,20 @@ export async function syncShop(graphql: GraphQL, domain: string) {
   const secret = shop.hmacSecret!;
   const [gates, lists] = await Promise.all([listGates(shop.id), loadListEntries(shop.id)]);
   const settings = getSettings(shop.settings);
-  const { storefront, checkout, vars, warnings, tooLarge } = compile(gates, settings, { lists, secret });
-  const problems = [...warnings];
+  const problems: string[] = [];
+  let timeZone = "UTC";
+  try {
+    const data = await gql(
+      graphql,
+      `#graphql
+      query GatewiseShopTimezone { shop { ianaTimezone } }`,
+    );
+    timeZone = data.shop.ianaTimezone || "UTC";
+  } catch (e) {
+    problems.push(e instanceof Error ? e.message : String(e));
+  }
+  const { storefront, checkout, vars, warnings, tooLarge } = compile(gates, settings, { lists, secret, timeZone });
+  problems.push(...warnings);
 
   if (!tooLarge) {
     try {
@@ -131,10 +145,17 @@ export async function syncShop(graphql: GraphQL, domain: string) {
     }
   }
 
-  try {
-    await syncValidation(graphql, shop, checkout, vars);
-  } catch (e) {
-    problems.push(e instanceof Error ? e.message : String(e));
+  const steps = [
+    () => syncValidation(graphql, shop, checkout, vars),
+    () => syncSeo(graphql, shop, gates),
+    () => syncPaymentRules(graphql, shop, settings.paymentRules),
+  ];
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (e) {
+      problems.push(e instanceof Error ? e.message : String(e));
+    }
   }
 
   const syncError = problems.length ? problems.join("\n") : null;

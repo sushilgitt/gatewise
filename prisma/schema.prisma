@@ -31,46 +31,56 @@ model Session {
 
 // One row per installed store. Created on first admin load.
 model Shop {
-  id            String    @id @default(cuid())
-  domain        String    @unique
-  installedAt   DateTime  @default(now())
-  uninstalledAt DateTime?
+  id                     String        @id @default(cuid())
+  domain                 String        @unique
+  installedAt            DateTime      @default(now())
+  uninstalledAt          DateTime?
   // Merchant-facing storefront settings (messages, defaults); see app/lib/settings.ts
-  settings      Json      @default("{}")
-  lastSyncedAt  DateTime?
-  syncError     String?
+  settings               Json          @default("{}")
+  lastSyncedAt           DateTime?
+  syncError              String?
   // Shopify Validation running our checkout function for this shop
-  validationId  String?
+  validationId           String?
   // Signs unlock tokens. Mirrored to an app-data metafield (Liquid) and, as HMAC
   // midstates, to the checkout function config.
-  hmacSecret    String?
-  gates         Gate[]
-  inputLists    InputList[]
-  unlockEvents  UnlockEvent[]
+  hmacSecret             String?
+  // Shopify payment customization running our payment-rules function
+  paymentCustomizationId String?
+  // Resource gids we set seo.hidden on, so we only ever remove our own
+  seoHiddenIds           Json          @default("[]")
+  gates                  Gate[]
+  inputLists             InputList[]
+  unlockEvents           UnlockEvent[]
 }
 
 // A gate protects resources of one type. Rules are ORed: any rule opens it.
 model Gate {
-  id              String       @id @default(cuid())
-  shopId          String
-  shop            Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  name            String
-  // product | collection | page | blog | article | store (see app/lib/gates.ts)
-  resourceType    String
+  id               String       @id @default(cuid())
+  shopId           String
+  shop             Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name             String
+  // product | collection | page | blog | article | store | variant | vendor | product_tag
+  resourceType     String
   // [{ id: "gid://shopify/Product/1", handle: "x", title: "X" }]
-  resources       Json         @default("[]")
-  enabled         Boolean      @default(true)
-  hideFromLists   Boolean      @default(false)
-  hideNavLinks    Boolean      @default(false)
+  resources        Json         @default("[]")
+  enabled          Boolean      @default(true)
+  hideFromLists    Boolean      @default(false)
+  hideNavLinks     Boolean      @default(false)
+  // page: hide the page | commerce: hide price + add to cart | sections: hide CSS selectors | manual: app blocks only
+  protect          String       @default("page")
+  // protect = sections: CSS selectors, one per line
+  sectionSelectors String?
+  // Set seo.hidden on the gated resources (noindex, left out of the sitemap)
+  seoHidden        Boolean      @default(false)
   // login | message | redirect
-  deniedAction    String       @default("login")
-  deniedMessage   String?
-  redirectUrl     String?
+  deniedAction     String       @default("login")
+  deniedMessage    String?
+  redirectUrl      String?
   // store gates only: ["home", "pages", "policies", "search"]
-  storeExceptions Json         @default("[]")
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-  rules           AccessRule[]
+  storeExceptions  Json         @default("[]")
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  rules            AccessRule[]
 
   @@index([shopId])
 }
@@ -93,7 +103,7 @@ model Condition {
   position Int        @default(0)
   // see CONDITION_TYPES in app/lib/gates.ts
   type     String
-  // { uid, values, listId?, minutes?, prompt?, code? }
+  // { uid, values, listId?, minutes?, prompt?, code?, titles?, amount?, at?, days?, from?, to? }
   params   Json       @default("{}")
   inverted Boolean    @default(false)
 

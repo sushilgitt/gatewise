@@ -173,6 +173,16 @@
       );
     }
 
+    if (gw.mode === "commerce") {
+      // Price and buy buttons are hidden by CSS; show the prompt where the buy form was.
+      box.style.margin = "1rem 0";
+      box.style.padding = "1rem 0";
+      box.style.textAlign = "left";
+      var form = document.querySelector('form[action*="/cart/add"]');
+      if (form && form.parentNode) form.parentNode.insertBefore(box, form);
+      return;
+    }
+
     var main = document.querySelector(MAIN);
     if (main) {
       main.innerHTML = "";
@@ -209,7 +219,47 @@
     return (gw.remote || []).some(function (c) { return c.t !== "ip"; });
   }
 
+  // --- Gated variants -------------------------------------------------------
+
+  // Removes gated variants from <select name="id"> pickers and blocks adding
+  // them. The checkout function enforces it too; this keeps shoppers from
+  // reaching an error there.
+  function guardVariants() {
+    var denied = (gw.variants || []).filter(Boolean);
+    if (!denied.length) return;
+    var isDenied = function (id) { return denied.indexOf(String(id)) !== -1; };
+    var prune = function () {
+      var options = document.querySelectorAll('select[name="id"] option');
+      for (var i = 0; i < options.length; i++) if (isDenied(options[i].value)) options[i].remove();
+    };
+    prune();
+    new MutationObserver(prune).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener(
+      "submit",
+      function (e) {
+        var form = e.target;
+        if (!form || !form.action || form.action.indexOf("/cart/add") === -1) return;
+        var input = form.querySelector('[name="id"]');
+        if (input && isDenied(input.value)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          var note = form.querySelector(".gatewise-variant-denied");
+          if (!note) {
+            note = el("p", { "class": "gatewise-variant-denied", role: "alert" }, gw.t.denied);
+            form.appendChild(note);
+          }
+        }
+      },
+      true
+    );
+  }
+
   function run() {
+    guardVariants();
+    if (gw.mode === "commerce" && !gw.denied) {
+      checkIp();
+      renderDenied();
+    }
     if (gw.denied) {
       var checking = checkIp();
       if (gw.action === "redirect" && gw.redirectUrl && !checking && !hasPrompts()) {

@@ -8,6 +8,7 @@ import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { ensureShop } from "../models/shop.server";
 import { syncShop } from "../lib/compile.server";
+import type { loader as backfillLoader, action as backfillAction } from "./app.backfill";
 import { DEFAULT_SETTINGS, MESSAGE_FIELDS, getSettings, type Messages, type ShopSettings } from "../lib/settings";
 
 type Locale = { locale: string; name: string; primary: boolean };
@@ -70,6 +71,61 @@ function MessageFields({
   );
 }
 
+function PurchaseHistory() {
+  const status = useFetcher<typeof backfillLoader>();
+  const run = useFetcher<typeof backfillAction>();
+  const shopify = useAppBridge();
+  const op = status.data?.operation;
+  const running = op?.status === "CREATED" || op?.status === "RUNNING";
+
+  useEffect(() => {
+    if (status.state === "idle" && !status.data) status.load("/app/backfill");
+  }, [status]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setTimeout(() => status.load("/app/backfill"), 3000);
+    return () => clearTimeout(timer);
+  }, [running, status]);
+  useEffect(() => {
+    if (!run.data) return;
+    shopify.toast.show(run.data.message, { isError: !run.data.ok });
+    status.load("/app/backfill");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run.data, shopify]);
+
+  const submit = (intent: "start" | "apply") =>
+    run.submit({ intent } as never, { method: "post", action: "/app/backfill", encType: "application/json" });
+
+  return (
+    <s-section heading="Purchase history">
+      <s-stack gap="base">
+        <s-paragraph color="subdued">
+          &quot;Customer has bought a product&quot; uses each customer&apos;s purchase history. New orders
+          are added automatically; import past orders once after installing.
+        </s-paragraph>
+        {status.data?.error && <s-banner tone="warning">{status.data.error}</s-banner>}
+        {op && (
+          <s-paragraph>
+            Last sync: {op.status.toLowerCase()}
+            {op.completedAt ? ` on ${new Date(op.completedAt).toLocaleString()}` : ""} ({op.objectCount} records)
+            {op.errorCode ? ` - ${op.errorCode}` : ""}
+          </s-paragraph>
+        )}
+        <s-stack direction="inline" gap="small">
+          <s-button loading={run.state !== "idle" || running} onClick={() => submit("start")}>
+            Import past orders
+          </s-button>
+          {op?.status === "COMPLETED" && op.url && (
+            <s-button variant="primary" loading={run.state !== "idle"} onClick={() => submit("apply")}>
+              Save imported history
+            </s-button>
+          )}
+        </s-stack>
+      </s-stack>
+    </s-section>
+  );
+}
+
 export default function Settings() {
   const { settings, locales } = useLoaderData<typeof loader>();
   const [messages, setMessages] = useState<Messages>(settings.messages);
@@ -129,6 +185,7 @@ export default function Settings() {
           </s-stack>
         )}
       </s-section>
+      <PurchaseHistory />
     </s-page>
   );
 }

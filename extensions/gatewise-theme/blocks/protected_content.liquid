@@ -1,0 +1,44 @@
+{%- liquid
+  assign cfg = app.metafields.gatewise.config.value
+  assign gate_id = block.settings.gate_id | strip
+  assign show = false
+  assign known = false
+  for gate in cfg.gates
+    if gate.id == gate_id
+      assign known = true
+      capture unlocked
+        render 'gw_unlocked'
+      endcapture
+      capture open
+        render 'gw_open', gate: gate, unlocked: unlocked
+      endcapture
+      if open != blank
+        assign show = true
+      endif
+      break
+    endif
+  endfor
+  # An unknown or disabled gate shows the content, like a disabled page gate would.
+  unless known
+    assign show = true
+  endunless
+-%}
+<div class="gatewise-protected-content" {{ block.shopify_attributes }}>
+  {%- if show -%}
+    {{ block.settings.content }}
+  {%- elsif block.settings.fallback != blank -%}
+    {{ block.settings.fallback }}
+  {%- endif -%}
+</div>
+
+{% schema %}
+{
+  "name": "Protected content",
+  "target": "section",
+  "settings": [
+    { "type": "text", "id": "gate_id", "label": "Gate ID", "info": "Shown on the gate's page in Gatewise when its protection is set to Manual." },
+    { "type": "richtext", "id": "content", "label": "Content for visitors with access" },
+    { "type": "richtext", "id": "fallback", "label": "Content for everyone else" }
+  ]
+}
+{% endschema %}

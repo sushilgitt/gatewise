@@ -6,22 +6,48 @@ import type {
 import { hmacHex, type Midstates } from "./hmac";
 
 // Mirrors CheckoutConfig in app/lib/compile.ts.
-export type Condition = { t: string; v: string[]; i: boolean; x?: boolean; id?: string };
+export type Condition = {
+  t: string;
+  v: string[];
+  i: boolean;
+  id?: string;
+  n?: number;
+  s?: number;
+  o?: boolean;
+  x?: boolean;
+};
 export type Rule = { c: Condition[] };
-export type Gate = { id: string; type: "product" | "collection" | "store"; ids: string[]; rules: Rule[] };
+export type GateType = "product" | "collection" | "store" | "variant" | "vendor" | "product_tag";
+export type Gate = { id: string; type: GateType; ids: string[]; rules: Rule[] };
 export type Config = { gates: Gate[]; message: string; mid?: Midstates };
 
 export type Buyer = {
   signedIn: boolean;
   email: string;
   tags: Set<string>;
+  orders: number;
+  /** Numeric product ids the customer bought (customer metafield, see app/lib/customers.server.ts). */
+  purchased: Set<string>;
   country: string;
   /** Is this condition uid unlocked by a valid, unexpired token? */
   unlocked: (uid: string) => boolean;
+  cartProducts: Set<string>;
+  cartVariants: Set<string>;
+  /** Cart subtotal converted to the store currency. */
+  subtotal: number;
+  /** ISO weekday in shop time, 1 = Monday. */
+  weekday: number;
+  /** Shop local time is at or after the date slot. */
+  dateSlots: boolean[];
+  /** Shop local time is inside the schedule slot window. */
+  scheduleSlots: boolean[];
 };
 
 // The storefront keeps at most 20 tokens (~120 chars each); more is someone stuffing the attribute.
 const MAX_TOKEN_CHARS = 2600;
+const DEFAULT_MESSAGE = "{title} isn't available for your account.";
+
+const legacy = (gid: string) => gid.split("/").pop() ?? gid;
 
 /**
  * Tokens are "<uid>.<expiresAtSeconds>.<hex hmac>" (app/lib/tokens.server.ts),
@@ -55,8 +81,6 @@ export function tokenChecker(raw: string | null | undefined, mid: Midstates | un
   };
 }
 
-const DEFAULT_MESSAGE = "{title} isn't available for your account.";
-
 function conditionPasses(c: Condition, buyer: Buyer): boolean {
   // Values were too large to ship to checkout (see compile.ts); the storefront enforces them.
   if (c.x) return true;
@@ -78,6 +102,21 @@ function conditionPasses(c: Condition, buyer: Buyer): boolean {
     case "email_contains":
       pass = buyer.signedIn && c.v.some((part) => buyer.email.includes(part));
       break;
+    case "order_count":
+      pass = buyer.signedIn && buyer.orders >= (c.n ?? 1);
+      break;
+    case "purchased":
+      pass = buyer.signedIn && c.v.some((id) => buyer.purchased.has(id));
+      break;
+    case "cart_product":
+      pass = c.v.some((id) => buyer.cartProducts.has(id));
+      break;
+    case "cart_variant":
+      pass = c.v.some((id) => buyer.cartVariants.has(id));
+      break;
+    case "cart_subtotal":
+      pass = buyer.subtotal >= (c.n ?? 0);
+      break;
     case "country":
       pass = c.v.includes(buyer.country);
       break;
@@ -87,6 +126,18 @@ function conditionPasses(c: Condition, buyer: Buyer): boolean {
     case "ip":
       pass = Boolean(c.id && buyer.unlocked(c.id));
       break;
+    case "date_after":
+    case "date_before":
+      // No slot left in the input query: the storefront enforces it.
+      if (c.s === undefined) return true;
+      pass = c.t === "date_after" ? buyer.dateSlots[c.s] === true : buyer.dateSlots[c.s] === false;
+      break;
+    case "schedule": {
+      if (c.s === undefined) return true;
+      const inSlot = buyer.scheduleSlots[c.s] === true;
+      pass = c.v.includes(String(buyer.weekday)) && (c.o ? !inSlot : inSlot);
+      break;
+    }
     case "domain":
     case "market":
       // Not visible to checkout functions; the storefront enforces these.
@@ -102,6 +153,11 @@ export function gateOpens(gate: Gate, buyer: Buyer): boolean {
   return gate.rules.some((rule) => rule.c.length > 0 && rule.c.every((c) => conditionPasses(c, buyer)));
 }
 
+/** ISO weekday (1 = Monday) of a "YYYY-MM-DD" date. */
+export function isoWeekday(date: string) {
+  return ((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+}
+
 export function cartValidationsGenerateRun(
   input: CartValidationsGenerateRunInput,
 ): CartValidationsGenerateRunResult {
@@ -110,12 +166,27 @@ export function cartValidationsGenerateRun(
 
   if (config?.gates?.length) {
     const customer = input.cart.buyerIdentity?.customer;
+    const time = input.shop.localTime;
+    const variants = input.cart.lines.flatMap((l) =>
+      l.merchandise.__typename === "ProductVariant" ? [l.merchandise] : [],
+    );
+    const purchased = customer?.purchased?.jsonValue;
+    const rate = Number(input.presentmentCurrencyRate) || 1;
+
     const buyer: Buyer = {
       signedIn: Boolean(customer),
       email: (customer?.email ?? "").toLowerCase(),
       tags: new Set((customer?.hasTags ?? []).filter((t) => t.hasTag).map((t) => t.tag.toLowerCase())),
+      orders: customer?.numberOfOrders ?? 0,
+      purchased: new Set(Array.isArray(purchased) ? purchased.map(String) : []),
       country: String(input.localization.country.isoCode).toLowerCase(),
-      unlocked: tokenChecker(input.cart.tokens?.value, config.mid, input.shop.localTime.date),
+      unlocked: tokenChecker(input.cart.tokens?.value, config.mid, time.date),
+      cartProducts: new Set(variants.map((v) => legacy(v.product.id))),
+      cartVariants: new Set(variants.map((v) => legacy(v.id))),
+      subtotal: Number(input.cart.cost.subtotalAmount.amount) / rate,
+      weekday: isoWeekday(time.date),
+      dateSlots: [time.d0],
+      scheduleSlots: [time.w0],
     };
 
     const openCache = new Map<string, boolean>();
@@ -129,10 +200,9 @@ export function cartValidationsGenerateRun(
     };
 
     const reported = new Set<string>();
-    for (const line of input.cart.lines) {
-      const variant = line.merchandise;
-      if (variant.__typename !== "ProductVariant") continue;
+    for (const variant of variants) {
       const product = variant.product;
+      // One message per product, even when several of its variants are in the cart.
       if (reported.has(product.id)) continue;
 
       const denied = config.gates.some((gate) => {
@@ -144,8 +214,17 @@ export function cartValidationsGenerateRun(
           case "product":
             applies = gate.ids.includes(product.id);
             break;
+          case "variant":
+            applies = gate.ids.includes(variant.id);
+            break;
           case "collection":
             applies = product.inCollections.some((m) => m.isMember && gate.ids.includes(m.collectionId));
+            break;
+          case "vendor":
+            applies = gate.ids.includes((product.vendor ?? "").toLowerCase());
+            break;
+          case "product_tag":
+            applies = product.productTags.some((t) => t.hasTag && gate.ids.includes(t.tag.toLowerCase()));
             break;
         }
         return applies && !isOpen(gate);

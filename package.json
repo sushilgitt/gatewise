@@ -19,7 +19,7 @@
     "graphql-codegen": "graphql-codegen",
     "vite": "vite",
     "typecheck": "react-router typegen && tsc --noEmit",
-    "test": "vitest run && npm run test --workspace extensions/checkout-gate"
+    "test": "vitest run && npm run test --workspaces --if-present"
   },
   "type": "module",
   "engines": {
