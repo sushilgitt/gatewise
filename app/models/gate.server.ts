@@ -31,6 +31,10 @@ export function readParams(raw: unknown): ConditionParams {
       : {}),
     ...(p.at ? { at: String(p.at) } : {}),
     ...(p.liquid ? { liquid: String(p.liquid) } : {}),
+    ...(p.provider === "klaviyo" || p.provider === "mailchimp" ? { provider: p.provider } : {}),
+    ...(p.audience ? { audience: String(p.audience) } : {}),
+    ...(p.audienceKind === "segment" || p.audienceKind === "list" ? { audienceKind: p.audienceKind } : {}),
+    ...(p.audienceName ? { audienceName: String(p.audienceName) } : {}),
     ...(Array.isArray(p.days) && p.days.length
       ? { days: [...new Set(p.days.map(Number))].filter((d) => d >= 1 && d <= 7).sort() }
       : {}),
@@ -82,6 +86,14 @@ function rulesCreate(input: GateInput) {
             amount: c.amount,
             at: c.at,
             liquid: c.type === "liquid" ? c.liquid?.trim() : undefined,
+            ...(c.type === "newsletter" || c.type === "klaviyo_member"
+              ? {
+                  provider: c.type === "klaviyo_member" ? "klaviyo" : c.provider,
+                  audience: c.audience,
+                  audienceKind: c.type === "newsletter" ? "list" : c.audienceKind,
+                  audienceName: c.audienceName,
+                }
+              : {}),
             days: c.days,
             from: c.from,
             to: c.to,

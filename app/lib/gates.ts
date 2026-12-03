@@ -132,6 +132,22 @@ export const CONDITION_TYPES = [
     help: "Addresses or CIDR ranges, for example 203.0.113.7, 10.0.0.0/8.",
   },
   {
+    value: "newsletter",
+    group: "Marketing",
+    label: "Visitor subscribes to a newsletter",
+    input: "audience",
+    remote: true,
+    help: "Shows an email form; subscribing to the chosen Klaviyo or Mailchimp list unlocks the gate.",
+  },
+  {
+    value: "klaviyo_member",
+    group: "Marketing",
+    label: "Customer is on a Klaviyo list or segment",
+    input: "audience",
+    remote: true,
+    help: "Checked for signed-in customers by email. Unlocks last a day unless you set a duration.",
+  },
+  {
     value: "order_count",
     group: "Customer history",
     label: "Customer has placed at least N orders",
@@ -217,6 +233,13 @@ export function conditionMeta(type: string) {
   return CONDITION_TYPES.find((c) => c.value === type) as ConditionMeta | undefined;
 }
 
+export const PROVIDERS = [
+  { value: "klaviyo", label: "Klaviyo" },
+  { value: "mailchimp", label: "Mailchimp" },
+] as const;
+export type Provider = (typeof PROVIDERS)[number]["value"];
+export type AudienceKind = "list" | "segment";
+
 export const REMOTE_CONDITIONS = CONDITION_TYPES.filter((c) => (c as ConditionMeta).remote).map(
   (c) => c.value as ConditionType,
 );
@@ -265,6 +288,12 @@ export interface ConditionInput {
   amount?: number;
   /** datetime: local "YYYY-MM-DDTHH:MM" in the store's timezone. */
   at?: string;
+  /** newsletter / klaviyo_member: email provider and list (or Klaviyo segment). */
+  provider?: Provider;
+  audience?: string;
+  audienceKind?: AudienceKind;
+  /** Display name of the audience. */
+  audienceName?: string;
   /** liquid: merchant Liquid that outputs "true" when the condition passes. */
   liquid?: string;
   /** schedule: ISO weekdays (1 = Monday) and a local "HH:MM" window. */
@@ -369,7 +398,7 @@ export function legacyId(gid: string) {
   return gid.split("/").pop() ?? gid;
 }
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -440,6 +469,12 @@ export function validateGate(gate: GateInput): string[] {
         c.values.some((v) => parsePasscode(v).redirect && !isSafeRedirect(parsePasscode(v).redirect!))
       ) {
         errors.push(`${where(i)}: passcode redirects must start with / or https://.`);
+      } else if (meta.input === "audience" && !c.audience) {
+        errors.push(`${where(i)}: choose a list.`);
+      } else if (c.type === "newsletter" && (!c.provider || c.audienceKind === "segment")) {
+        errors.push(`${where(i)}: newsletters subscribe to a Klaviyo or Mailchimp list.`);
+      } else if (c.type === "klaviyo_member" && c.provider && c.provider !== "klaviyo") {
+        errors.push(`${where(i)}: membership is checked in Klaviyo only.`);
       } else if (meta.input === "liquid" && liquidProblem(c.liquid ?? "")) {
         errors.push(`${where(i)}: ${liquidProblem(c.liquid ?? "")}.`);
       } else if (c.type === "secret_link" && !c.code) {

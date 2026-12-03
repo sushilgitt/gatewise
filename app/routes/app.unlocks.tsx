@@ -12,6 +12,8 @@ const KIND_LABELS: Record<string, string> = {
   secret_link: "Secret link",
   confirm: "Confirmed prompt",
   ip: "IP address",
+  newsletter: "Newsletter signup",
+  klaviyo_member: "Klaviyo membership",
 };
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {

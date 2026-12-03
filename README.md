@@ -31,6 +31,14 @@ Press `p` in the CLI to open the app in your dev store.
 compile → checkout function run) and the tests of both functions
 (`extensions/checkout-gate/tests`, `extensions/payment-rules/tests`).
 
+## Integrations and developer surface
+
+- Klaviyo and Mailchimp (admin > Integrations): newsletter signup unlocks a gate; Klaviyo list or
+  segment membership for signed-in customers. API keys are encrypted with `ENCRYPTION_KEY`
+  (see `.env.example`). Membership lookups read the customer's email, so they also need
+  protected customer data access.
+- REST API, storefront JS API and the Liquid access snippet: see [docs/DEVELOPERS.md](docs/DEVELOPERS.md).
+
 ## Secure mode
 
 By default gates work in the browser (the theme app embed hides content) with checkout

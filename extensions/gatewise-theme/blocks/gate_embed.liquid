@@ -24,6 +24,8 @@
   assign gw_cidx = -1
   assign gw_sel = ''
   assign gw_variants = ''
+  # Every gate's verdict for this visitor, for the storefront JS API (window.Gatewise.accessGranted).
+  assign gw_access = ''
 
   assign main_sel = block.settings.content_selector | strip | remove: '<' | remove: '>' | remove: '{' | remove: '}'
   if main_sel == blank
@@ -39,16 +41,19 @@
     if gate.type == 'variant' and template.name == 'product'
       assign var_gate = true
     endif
-    unless applies == '1' or gate.hide or gate.nav or var_gate
-      continue
-    endunless
 
     capture open
       render 'gw_open', gate: gate, unlocked: unlocked, product: product, collection: collection, page: page, blog: blog, article: article
     endcapture
+    assign j_gid = gate.id | json
     if open != blank
+      assign gw_access = gw_access | append: j_gid | append: ':true,'
       continue
     endif
+    assign gw_access = gw_access | append: j_gid | append: ':false,'
+    unless applies == '1' or gate.hide or gate.nav or var_gate
+      continue
+    endunless
 
     if var_gate
       for v in product.variants
@@ -113,7 +118,7 @@
     assign gw_url = dg.url
 
     # Prompts the visitor can act on. Only uids, types and confirm text: never passcodes or IP ranges.
-    assign actionable = 'passcode,confirm,ip' | split: ','
+    assign actionable = 'passcode,confirm,ip,newsletter,klaviyo_member' | split: ','
     for rule in dg.rules
       for c in rule.c
         if c.i or c.id == blank
@@ -173,9 +178,10 @@
 {%- if gw_sel != blank -%}
   <style>{{ gw_sel | remove_last: ', ' }} { display: none !important; }</style>
 {%- endif -%}
-{%- if gw_mode != blank or gw_hide != blank or gw_nav != blank or gw_variants != blank -%}
+{%- if cfg != blank -%}
   <script>
     window.Gatewise = {
+      access: { {{- gw_access | remove_last: ',' -}} },
       denied: {{ gw_denied | json }},
       mode: {{ gw_mode | json }},
       variants: {{ gw_variants | split: ',' | json }},
@@ -197,7 +203,10 @@
         passcodeButton: {{ tm.passcodeButton | default: cfg.msg.passcodeButton | json }},
         passcodeError: {{ tm.passcodeError | default: cfg.msg.passcodeError | json }},
         confirm: {{ tm.confirm | default: cfg.msg.confirm | json }},
-        confirmButton: {{ tm.confirmButton | default: cfg.msg.confirmButton | json }}
+        confirmButton: {{ tm.confirmButton | default: cfg.msg.confirmButton | json }},
+        newsletter: {{ tm.newsletter | default: cfg.msg.newsletter | json }},
+        newsletterButton: {{ tm.newsletterButton | default: cfg.msg.newsletterButton | json }},
+        newsletterError: {{ tm.newsletterError | default: cfg.msg.newsletterError | json }}
       }
     };
   </script>

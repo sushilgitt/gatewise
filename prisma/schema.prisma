@@ -58,6 +58,8 @@ model Shop {
   gates                  Gate[]
   inputLists             InputList[]
   unlockEvents           UnlockEvent[]
+  integrations           Integration[]
+  apiKeys                ApiKey[]
 }
 
 // A gate protects resources of one type. Rules are ORed: any rule opens it.
@@ -142,7 +144,7 @@ model UnlockEvent {
   shop         Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
   gateId       String?
   conditionUid String
-  // passcode | secret_link | confirm | ip
+  // passcode | secret_link | confirm | ip | newsletter | klaviyo_member
   kind         String
   value        String?
   customerId   String?
@@ -150,4 +152,36 @@ model UnlockEvent {
 
   @@index([shopId, createdAt])
   @@index([shopId, customerId])
+}
+
+// Email marketing connection (Klaviyo, Mailchimp) for newsletter and membership conditions.
+model Integration {
+  id          String   @id @default(cuid())
+  shopId      String
+  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  // klaviyo | mailchimp
+  provider    String
+  // AES-256-GCM sealed JSON { apiKey } (app/lib/crypto.server.ts)
+  credentials String
+  // { doubleOptIn?: boolean }
+  settings    Json     @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([shopId, provider])
+}
+
+// Public REST API key. Only a SHA-256 hash is stored; the key is shown once.
+model ApiKey {
+  id         String    @id @default(cuid())
+  shopId     String
+  shop       Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name       String
+  // First characters, to tell keys apart in the admin
+  prefix     String
+  hash       String    @unique
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([shopId])
 }

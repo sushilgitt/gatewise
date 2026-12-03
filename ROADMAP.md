@@ -61,9 +61,9 @@ condition can be inverted.
 - [x] Custom Liquid gates and the custom Liquid condition
 
 ### Phase 5: Integrations and developer surface
-- [ ] Klaviyo / Mailchimp: subscribe-to-unlock, list or segment membership
-- [ ] Public REST API with per-shop API keys
-- [ ] Storefront JS API (`window.Gatewise.accessGranted(gateId)`)
+- [x] Klaviyo / Mailchimp: subscribe-to-unlock, list or segment membership
+- [x] Public REST API with per-shop API keys
+- [x] Storefront JS API (`window.Gatewise.accessGranted(gateId)`)
 
 ### Phase 6: Billing and launch
 - [ ] Plans (Free / Basic / Pro) with limits; Shopify Billing

@@ -8,12 +8,14 @@ import { authenticate } from "../shopify.server";
 import { ensureShop } from "../models/shop.server";
 import { createGate, deleteGate, getGate, toGateInput, updateGate } from "../models/gate.server";
 import { listInputLists } from "../models/inputList.server";
+import { allAudiences, type Audience } from "../lib/integrations.server";
 import { syncShop } from "../lib/compile.server";
 import {
   CONDITION_TYPES,
   CONTENT_TYPES,
   DENIED_ACTIONS,
   NAMED_TYPES,
+  PROVIDERS,
   PICKER_TYPES,
   PRODUCT_TYPES,
   PROTECT_MODES,
@@ -32,6 +34,7 @@ import {
   type DeniedAction,
   type GateInput,
   type GateResource,
+  type Provider,
   type ProtectMode,
   type ResourceType,
 } from "../lib/gates";
@@ -75,6 +78,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     secureEnabled: shop.secureEnabled,
     storeUrl: (data?.shop?.primaryDomain?.url as string | undefined) ?? `https://${session.shop}`,
     inputLists: (await listInputLists(shop.id)) as ListOption[],
+    audiences: await allAudiences(shop.id),
     content: {
       page: (data?.pages?.nodes ?? []) as ContentOption[],
       blog: (data?.blogs?.nodes ?? []) as ContentOption[],
@@ -104,10 +108,65 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   return { ok: true as const, id: saved.id, created: isNew, syncError: sync.syncError };
 };
 
+/** List picker for newsletter (Klaviyo or Mailchimp lists) and Klaviyo membership (lists and segments). */
+function AudienceSelect({
+  condition,
+  audiences,
+  onChange,
+}: {
+  condition: ConditionInput;
+  audiences: Record<Provider, Audience[]>;
+  onChange: (c: ConditionInput) => void;
+}) {
+  const providers: Provider[] = condition.type === "klaviyo_member" ? ["klaviyo"] : ["klaviyo", "mailchimp"];
+  const options = providers.flatMap((provider) =>
+    audiences[provider]
+      .filter((a) => condition.type === "klaviyo_member" || a.kind === "list")
+      .map((a) => ({ ...a, provider, value: `${provider}:${a.kind}:${a.id}` })),
+  );
+  const current = condition.audience ? `${condition.provider}:${condition.audienceKind ?? "list"}:${condition.audience}` : "";
+  const missing = condition.audience && !options.some((o) => o.value === current);
+
+  if (!options.length && !condition.audience) {
+    return (
+      <s-paragraph color="subdued">
+        Connect {condition.type === "klaviyo_member" ? "Klaviyo" : "Klaviyo or Mailchimp"} under{" "}
+        <s-link href="/app/integrations">Integrations</s-link> to choose a list.
+      </s-paragraph>
+    );
+  }
+  return (
+    <s-select
+      label={condition.type === "klaviyo_member" ? "List or segment" : "Subscribe to list"}
+      value={current}
+      onChange={(e) => {
+        const picked = options.find((o) => o.value === e.currentTarget.value);
+        onChange({
+          ...condition,
+          provider: picked?.provider,
+          audience: picked?.id,
+          audienceKind: picked?.kind,
+          audienceName: picked ? `${picked.name}` : undefined,
+        });
+      }}
+    >
+      <s-option value="">Choose…</s-option>
+      {missing && <s-option value={current}>{condition.audienceName ?? condition.audience}</s-option>}
+      {options.map((o) => (
+        <s-option key={o.value} value={o.value}>
+          {PROVIDERS.find((p) => p.value === o.provider)?.label}: {o.name}
+          {o.kind === "segment" ? " (segment)" : ""}
+        </s-option>
+      ))}
+    </s-select>
+  );
+}
+
 function ConditionRow({
   condition,
   canRemove,
   inputLists,
+  audiences,
   storeUrl,
   onChange,
   onRemove,
@@ -115,6 +174,7 @@ function ConditionRow({
   condition: ConditionInput;
   canRemove: boolean;
   inputLists: ListOption[];
+  audiences: Record<Provider, Audience[]>;
   storeUrl: string;
   onChange: (c: ConditionInput) => void;
   onRemove: () => void;
@@ -172,6 +232,10 @@ function ConditionRow({
           />
         )}
         {meta?.input === "none" && meta.help && <s-paragraph color="subdued">{meta.help}</s-paragraph>}
+
+        {meta?.input === "audience" && (
+          <AudienceSelect condition={condition} audiences={audiences} onChange={onChange} />
+        )}
 
         {meta?.input === "liquid" && (
           <s-text-area
@@ -356,7 +420,8 @@ function ConditionRow({
 }
 
 export default function GateEditor() {
-  const { isNew, gateId, gate: initial, content, inputLists, storeUrl, secureEnabled } = useLoaderData<typeof loader>();
+  const { isNew, gateId, gate: initial, content, inputLists, audiences, storeUrl, secureEnabled } =
+    useLoaderData<typeof loader>();
   const [gate, setGate] = useState<GateInput>(initial);
   const fetcher = useFetcher<typeof action>();
   const shopify = useAppBridge();
@@ -465,6 +530,7 @@ export default function GateEditor() {
             value={gate.name}
             placeholder="Wholesale collection"
             onInput={(e) => set("name", e.currentTarget.value)}
+            details={isNew ? undefined : `Gate ID: ${gateId} (for theme blocks, the JS API and the REST API)`}
           />
           <s-select
             label="Protects"
@@ -648,6 +714,7 @@ export default function GateEditor() {
                         condition={c}
                         canRemove={rule.conditions.length > 1}
                         inputLists={inputLists}
+                        audiences={audiences}
                         storeUrl={storeUrl}
                         onChange={(next) =>
                           updateRule(

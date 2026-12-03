@@ -9,6 +9,9 @@ export interface Messages {
   passcodeError: string;
   confirm: string;
   confirmButton: string;
+  newsletter: string;
+  newsletterButton: string;
+  newsletterError: string;
   checkout: string;
 }
 
@@ -46,6 +49,9 @@ export const MESSAGE_FIELDS: { key: keyof Messages; label: string; help?: string
   { key: "passcodeError", label: "Wrong passcode message" },
   { key: "confirm", label: "Confirmation prompt", help: "Used when a confirm condition has no prompt of its own.", multiline: true },
   { key: "confirmButton", label: "Confirmation button" },
+  { key: "newsletter", label: "Newsletter prompt", multiline: true },
+  { key: "newsletterButton", label: "Newsletter button" },
+  { key: "newsletterError", label: "Newsletter error message" },
   {
     key: "checkout",
     label: "Checkout error",
@@ -63,6 +69,9 @@ export const DEFAULT_SETTINGS: ShopSettings = {
     passcodeError: "That passcode isn't right. Try again.",
     confirm: "Please confirm to continue.",
     confirmButton: "I confirm",
+    newsletter: "Subscribe to our newsletter to unlock this page.",
+    newsletterButton: "Subscribe",
+    newsletterError: "We couldn't subscribe that email. Check it and try again.",
     checkout: "{title} isn't available for your account.",
   },
   translations: {},
