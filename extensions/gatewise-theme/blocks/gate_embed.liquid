@@ -44,7 +44,7 @@
     endunless
 
     capture open
-      render 'gw_open', gate: gate, unlocked: unlocked
+      render 'gw_open', gate: gate, unlocked: unlocked, product: product, collection: collection, page: page, blog: blog, article: article
     endcapture
     if open != blank
       continue

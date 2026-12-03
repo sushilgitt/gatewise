@@ -9,7 +9,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   // Webhooks can repeat, and can arrive after the session is already gone.
   if (session) await db.session.deleteMany({ where: { shop } });
   // Keep the shop's rules in case they reinstall; shop/redact deletes them for good.
-  await db.shop.updateMany({ where: { domain: shop }, data: { uninstalledAt: new Date() } });
+  // Secure mode's theme code stays, but Shopify deletes our metafields, so it
+  // finds no config and hides nothing. Reinstalling and turning it on cleans up.
+  await db.shop.updateMany({ where: { domain: shop }, data: { uninstalledAt: new Date(), secureEnabled: false } });
 
   return new Response();
 };

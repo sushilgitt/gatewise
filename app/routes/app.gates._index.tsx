@@ -26,7 +26,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         target:
           gate.resourceType === "store"
             ? "Entire store"
-            : resources.length === 1
+            : gate.resourceType === "liquid"
+              ? "Pages matching custom Liquid"
+              : resources.length === 1
               ? resources[0].title
               : `${resources.length} items`,
         rules: gate.rules.length,

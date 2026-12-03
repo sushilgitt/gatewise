@@ -3,7 +3,8 @@
   A rule passes when every condition in it passes. `c.i` inverts a condition.
   Condition codes come from app/lib/compile.ts; keep the checkout function in sync.
 
-  Params: gate (compiled gate), unlocked (output of gw_unlocked).
+  Params: gate (compiled gate), unlocked (output of gw_unlocked), and the template
+  objects product, collection, page, blog, article for custom Liquid conditions.
 {%- endcomment -%}
 {%- liquid
   assign c_email = ''
@@ -120,6 +121,13 @@
             elsif v_hhmm >= w_from or v_hhmm < w_to
               assign pass = true
             endif
+          endif
+        when 'liquid'
+          capture custom
+            render 'gw_custom', kind: 'cond', id: c.id, product: product, collection: collection, page: page, blog: blog, article: article
+          endcapture
+          if custom contains 'true'
+            assign pass = true
           endif
         when 'passcode', 'secret_link', 'confirm', 'ip'
           assign needle = '|' | append: c.id | append: '|'

@@ -56,9 +56,9 @@ condition can be inverted.
 - [x] Automatic `seo.hidden` for gated resources
 
 ### Phase 4: Secure mode (needs Shopify's theme-write exemption)
-- [ ] Inject the evaluator into the theme so gated HTML is never sent
-- [ ] Idempotent install/uninstall; re-apply on `themes/publish`
-- [ ] Custom Liquid gates and the custom Liquid condition
+- [x] Inject the evaluator into the theme so gated HTML is never sent
+- [x] Idempotent install/uninstall; re-apply on `themes/publish`
+- [x] Custom Liquid gates and the custom Liquid condition
 
 ### Phase 5: Integrations and developer surface
 - [ ] Klaviyo / Mailchimp: subscribe-to-unlock, list or segment membership

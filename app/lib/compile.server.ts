@@ -5,6 +5,7 @@ import { loadListEntries } from "../models/inputList.server";
 import { newSecret } from "./tokens.server";
 import { syncSeo } from "./seo.server";
 import { syncPaymentRules } from "./payments.server";
+import { refreshSnippets, writeShopConfig } from "./secure/install.server";
 import { compile, type CheckoutConfig, type CheckoutVars } from "./compile";
 import { getSettings } from "./settings";
 
@@ -150,6 +151,14 @@ export async function syncShop(graphql: GraphQL, domain: string) {
     () => syncSeo(graphql, shop, gates),
     () => syncPaymentRules(graphql, shop, settings.paymentRules),
   ];
+  if (shop.secureEnabled) {
+    // Theme code reads its own copy (shop metafields) and holds custom Liquid in a snippet.
+    if (!tooLarge) steps.push(() => writeShopConfig(graphql, storefront, secret));
+    if (shop.secureThemeId) {
+      const themeId = shop.secureThemeId;
+      steps.push(() => refreshSnippets(graphql, themeId, gates));
+    }
+  }
   for (const step of steps) {
     try {
       await step();

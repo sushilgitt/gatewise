@@ -31,6 +31,22 @@ Press `p` in the CLI to open the app in your dev store.
 compile → checkout function run) and the tests of both functions
 (`extensions/checkout-gate/tests`, `extensions/payment-rules/tests`).
 
+## Secure mode
+
+By default gates work in the browser (the theme app embed hides content) with checkout
+protection. Secure mode (admin > Secure mode) writes Gatewise into the published theme so
+gated pages and gated items in product, search and menu loops are never rendered. It needs
+the `write_themes` scope plus Shopify's theme-write exemption; until that is granted the
+page reports it and nothing changes.
+
+- Every edit sits between `gatewise:begin`/`gatewise:item` markers; turning it off strips
+  them and deletes `snippets/gatewise*.liquid`, restoring the files exactly.
+- The `themes/publish` webhook re-applies it when another theme is published.
+- Custom Liquid gates and the custom Liquid condition only run in secure mode (the theme
+  app embed can't execute merchant Liquid).
+- Not covered: `/products/<handle>.js` and `.json`, other sales channels, and loops
+  written inside `{% liquid %}` tags. Checkout protection still blocks purchases.
+
 ## Protected customer data
 
 Purchase history ("Customer has bought a product") and registration approval use the

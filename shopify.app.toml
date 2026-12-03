@@ -10,11 +10,12 @@ embedded = true
 # read_themes: detect whether the Gatewise app embed is on
 # read_validations / write_validations: install the checkout protection function
 # write_app_proxy: /apps/gatewise for passcodes, secret links and IP checks
+# write_themes: secure mode writes gates into the published theme (needs Shopify's exemption)
 # read_locales: list published languages for message translations
 # write_products / write_content: seo.hidden on gated products, collections, pages and articles
 # read_orders / read_customers / write_customers: purchase history and registration approval
 # read/write_payment_customizations: payment rules function
-scopes = "write_products,write_content,read_themes,read_validations,write_validations,write_app_proxy,read_locales,read_orders,read_customers,write_customers,read_payment_customizations,write_payment_customizations"
+scopes = "write_products,write_content,write_themes,read_validations,write_validations,write_app_proxy,read_locales,read_orders,read_customers,write_customers,read_payment_customizations,write_payment_customizations"
 
 [webhooks]
 api_version = "2026-07"
@@ -26,6 +27,10 @@ api_version = "2026-07"
   [[webhooks.subscriptions]]
   uri = "/webhooks/app/scopes_update"
   topics = [ "app/scopes_update" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/themes/publish"
+  topics = [ "themes/publish" ]
 
   # Shopify only accepts these once the app has protected customer data access
   # (Partner Dashboard > API access). Uncomment after approval; the handlers exist.

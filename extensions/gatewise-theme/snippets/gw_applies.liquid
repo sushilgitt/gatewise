@@ -55,6 +55,13 @@
           endif
         endfor
       endif
+    when 'liquid'
+      capture custom
+        render 'gw_custom', kind: 'gate', id: gate.id, product: product, collection: collection, page: page, blog: blog, article: article
+      endcapture
+      if custom contains 'true'
+        assign applies = true
+      endif
     when 'vendor'
       if tpl == 'product'
         assign vendor = product.vendor | downcase

@@ -183,6 +183,9 @@ function compileCondition(
   if (ID_INPUTS.includes(type)) return { ...base, v: values.map(legacyId) };
 
   switch (type) {
+    case "liquid":
+      // The code itself lives in the theme (secure mode's gatewise-custom snippet), keyed by uid.
+      return { ...base, id: params.uid };
     case "order_count":
       return { ...base, n: Math.max(1, Math.floor(Number(params.amount) || 1)) };
     case "cart_subtotal": {

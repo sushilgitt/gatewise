@@ -48,6 +48,13 @@ model Shop {
   paymentCustomizationId String?
   // Resource gids we set seo.hidden on, so we only ever remove our own
   seoHiddenIds           Json          @default("[]")
+  // Secure mode (app/lib/secure): gates written into the published theme
+  secureEnabled          Boolean       @default(false)
+  secureThemeId          String?
+  // Theme files secure mode must not touch, e.g. "sections/main-collection.liquid"
+  secureExcluded         Json          @default("[]")
+  // Last preview/install result shown on the Secure mode page
+  secureReport           Json          @default("{}")
   gates                  Gate[]
   inputLists             InputList[]
   unlockEvents           UnlockEvent[]
@@ -78,6 +85,8 @@ model Gate {
   redirectUrl      String?
   // store gates only: ["home", "pages", "policies", "search"]
   storeExceptions  Json         @default("[]")
+  // resourceType = liquid: merchant Liquid that outputs "true" where the gate applies (secure mode only)
+  liquidCode       String?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
   rules            AccessRule[]

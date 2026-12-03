@@ -72,6 +72,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     isNew,
     gateId: isNew ? null : params.id!,
     gate,
+    secureEnabled: shop.secureEnabled,
     storeUrl: (data?.shop?.primaryDomain?.url as string | undefined) ?? `https://${session.shop}`,
     inputLists: (await listInputLists(shop.id)) as ListOption[],
     content: {
@@ -171,6 +172,17 @@ function ConditionRow({
           />
         )}
         {meta?.input === "none" && meta.help && <s-paragraph color="subdued">{meta.help}</s-paragraph>}
+
+        {meta?.input === "liquid" && (
+          <s-text-area
+            label="Liquid"
+            rows={4}
+            value={condition.liquid ?? ""}
+            placeholder={"{%- if customer.metafields.custom.tier == 'gold' -%}true{%- endif -%}"}
+            details={meta.help}
+            onInput={(e) => onChange({ ...condition, liquid: e.currentTarget.value })}
+          />
+        )}
 
         {(meta?.input === "products" || meta?.input === "variants") && (
           <s-stack gap="small">
@@ -344,7 +356,7 @@ function ConditionRow({
 }
 
 export default function GateEditor() {
-  const { isNew, gateId, gate: initial, content, inputLists, storeUrl } = useLoaderData<typeof loader>();
+  const { isNew, gateId, gate: initial, content, inputLists, storeUrl, secureEnabled } = useLoaderData<typeof loader>();
   const [gate, setGate] = useState<GateInput>(initial);
   const fetcher = useFetcher<typeof action>();
   const shopify = useAppBridge();
@@ -410,6 +422,8 @@ export default function GateEditor() {
     setRules(gate.rules.map((rule, i) => (i === r ? { conditions } : rule)));
 
   const isStore = gate.resourceType === "store";
+  const isLiquid = gate.resourceType === "liquid";
+  const usesLiquid = isLiquid || gate.rules.some((r) => r.conditions.some((c) => c.type === "liquid"));
   const options = CONTENT_TYPES.includes(gate.resourceType) ? content[gate.resourceType] : [];
 
   return (
@@ -424,6 +438,14 @@ export default function GateEditor() {
         <s-button slot="secondary-actions" tone="critical" onClick={remove}>
           Delete
         </s-button>
+      )}
+
+      {usesLiquid && !secureEnabled && (
+        <s-banner tone="warning" heading="Custom Liquid needs secure mode">
+          Custom Liquid only runs once secure mode is on. Until then, custom Liquid gates cover no pages
+          and custom Liquid conditions never pass.{" "}
+          <s-link href="/app/secure">Set up secure mode</s-link>
+        </s-banner>
       )}
 
       {errors.length > 0 && (
@@ -454,7 +476,10 @@ export default function GateEditor() {
                 ...g,
                 resourceType,
                 resources: [],
-                protect: g.protect === "commerce" && !PRODUCT_TYPES.includes(resourceType) ? "page" : g.protect,
+                protect:
+                  resourceType === "liquid" || (g.protect === "commerce" && !PRODUCT_TYPES.includes(resourceType))
+                    ? "page"
+                    : g.protect,
               }));
             }}
           >
@@ -490,6 +515,17 @@ export default function GateEditor() {
                 </s-paragraph>
               )}
             </s-stack>
+          )}
+
+          {isLiquid && (
+            <s-text-area
+              label="Liquid"
+              rows={6}
+              value={gate.liquidCode}
+              placeholder={"{%- if template.name == 'page' and page.handle contains 'members' -%}true{%- endif -%}"}
+              details="Output true on pages this gate covers. Runs inside your theme, so it can use any Liquid object (product, collection, page, request, customer...)."
+              onInput={(e) => set("liquidCode", e.currentTarget.value)}
+            />
           )}
 
           {NAMED_TYPES.includes(gate.resourceType) && (
@@ -653,7 +689,10 @@ export default function GateEditor() {
             value={gate.protect}
             onChange={(e) => set("protect", e.currentTarget.value as ProtectMode)}
           >
-            {PROTECT_MODES.filter((p) => p.value !== "commerce" || PRODUCT_TYPES.includes(gate.resourceType)).map(
+            {PROTECT_MODES.filter(
+              (p) =>
+                (p.value !== "commerce" || PRODUCT_TYPES.includes(gate.resourceType)) && (!isLiquid || p.value === "page"),
+            ).map(
               (p) => (
                 <s-option key={p.value} value={p.value}>
                   {p.label}
@@ -725,7 +764,7 @@ export default function GateEditor() {
             />
           )}
 
-          {!isStore && (
+          {!isStore && !isLiquid && (
             <>
               <s-checkbox
                 label="Hide from collections and search results"

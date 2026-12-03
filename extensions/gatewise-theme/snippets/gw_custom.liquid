@@ -1,0 +1,12 @@
+{%- comment -%}
+  Custom Liquid rules: custom Liquid gates (kind 'gate') and the "Custom Liquid
+  passes" condition (kind 'cond'). Each rule outputs "true" when it passes.
+
+  App extensions can't run merchant-written Liquid, so this placeholder outputs
+  nothing: custom Liquid gates never apply and custom Liquid conditions never
+  pass in browser mode. Secure mode writes the real version, holding the
+  merchant's code, into the theme as snippets/gatewise-custom.liquid
+  (app/lib/secure/templates.server.ts).
+
+  Params: kind, id (gate id or condition uid), product, collection, page, blog, article.
+{%- endcomment -%}
