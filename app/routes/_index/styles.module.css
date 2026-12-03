@@ -1,0 +1,25 @@
+.page {
+  display: flex;
+  justify-content: center;
+  padding: 4rem 1rem;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.content {
+  max-width: 48rem;
+  display: grid;
+  gap: 1.5rem;
+}
+
+.lead {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.features {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 1rem;
+}

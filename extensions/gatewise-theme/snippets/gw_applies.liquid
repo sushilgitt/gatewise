@@ -1,0 +1,73 @@
+{%- comment -%}
+  Outputs "1" when `gate` covers the page being rendered.
+  Store gates honour their exceptions; account, sign-in and password pages are always open.
+  Products in a gated collection are covered on their product page.
+
+  Params: gate (compiled gate), product, collection, page, blog, article (template objects).
+{%- endcomment -%}
+{%- liquid
+  assign tpl = template.name
+  assign rid = ''
+  case tpl
+    when 'product'
+      assign rid = product.id | append: ''
+    when 'collection'
+      assign rid = collection.id | append: ''
+    when 'page'
+      assign rid = page.id | append: ''
+    when 'blog'
+      assign rid = blog.id | append: ''
+    when 'article'
+      assign rid = article.id | append: ''
+  endcase
+
+  assign applies = false
+  case gate.type
+    when 'store'
+      assign applies = true
+      if template.directory == 'customers' or tpl == 'password'
+        assign applies = false
+      elsif tpl == 'index' and gate.ex contains 'home'
+        assign applies = false
+      elsif tpl == 'page' and gate.ex contains 'pages'
+        assign applies = false
+      elsif tpl == 'search' and gate.ex contains 'search'
+        assign applies = false
+      elsif request.path contains '/policies/' and gate.ex contains 'policies'
+        assign applies = false
+      endif
+    when 'product'
+      if tpl == 'product' and gate.ids contains rid
+        assign applies = true
+      endif
+    when 'collection'
+      if tpl == 'collection' and gate.ids contains rid
+        assign applies = true
+      elsif tpl == 'product'
+        assign in_cols = product.collections | map: 'id' | join: '|' | prepend: '|' | append: '|'
+        for gid in gate.ids
+          assign needle = '|' | append: gid | append: '|'
+          if in_cols contains needle
+            assign applies = true
+            break
+          endif
+        endfor
+      endif
+    when 'page', 'article'
+      if tpl == gate.type and gate.ids contains rid
+        assign applies = true
+      endif
+    when 'blog'
+      if tpl == 'blog' and gate.ids contains rid
+        assign applies = true
+      elsif tpl == 'article'
+        assign blog_id = blog.id | append: ''
+        if gate.ids contains blog_id
+          assign applies = true
+        endif
+      endif
+  endcase
+  if applies
+    echo '1'
+  endif
+-%}

@@ -1,0 +1,63 @@
+# Gatewise
+
+Access control for Shopify stores: members-only products, wholesale catalogs, private
+pages and store-wide gates, enforced on the storefront and at checkout.
+
+See [ROADMAP.md](ROADMAP.md) for the architecture and build phases.
+
+## Stack
+
+React Router 7 · `@shopify/shopify-app-react-router` · Polaris web components · Prisma ·
+PostgreSQL · Theme app extension · Shopify Functions (JavaScript).
+
+## Local development
+
+Prerequisites: Node.js 22.12+, the [Shopify CLI](https://shopify.dev/docs/apps/tools/cli),
+Docker (for Postgres), a Partner account and a development store.
+
+```sh
+npm install
+cp .env.example .env        # already done once; edit DATABASE_URL if needed
+npm run db:up               # starts Postgres on localhost:5432
+npm run config:link         # connect to (or create) the Gatewise app in your Partner org
+npm run dev                 # runs migrations, starts the app and a tunnel
+```
+
+Press `p` in the CLI to open the app in your dev store.
+
+## Tests
+
+`npm test` runs the compiler tests (`app/lib/compile.test.ts`, including an end-to-end
+compile → checkout function run) and the checkout function tests
+(`extensions/checkout-gate/tests`).
+
+## Windows: Smart App Control
+
+Windows Smart App Control blocks unsigned native binaries. This project already swaps Rollup
+for `@rollup/wasm-node` (see `overrides` in package.json). The Shopify CLI's `javy` compiler,
+which turns the checkout function into WebAssembly, is also blocked (`spawn UNKNOWN` during
+`shopify app function build`, `dev` or `deploy`). Either turn Smart App Control off, or run
+the CLI from WSL, a dev container or CI.
+
+## Scripts
+
+| Script | What it does |
+|---|---|
+| `npm run dev` | Start the app with the Shopify CLI |
+| `npm run db:up` | Start local Postgres in Docker |
+| `npm run setup` | `prisma generate` + `prisma migrate deploy` |
+| `npm test` | Compiler and checkout function unit tests |
+| `npm run typecheck` | Generate route types and run `tsc` |
+| `npm run lint` | ESLint |
+| `npm run deploy` | Deploy app config and extensions |
+
+## Project layout
+
+```
+app/
+  routes/        admin pages (app.*), webhooks, landing, privacy
+  lib/           shared logic (gate types, compiler, ...)
+  models/        Prisma data access
+prisma/          schema and migrations
+extensions/      theme app extension and Shopify Functions
+```

@@ -1,0 +1,164 @@
+{%- comment -%}
+  Gatewise evaluator. Runs in <head> on every storefront page.
+
+  Reads the compiled config that app/lib/compile.server.ts writes to the app-data
+  metafield `app.metafields.gatewise.config`, decides whether this page is gated
+  for this visitor, and hands the result to assets/gatewise.js. Page matching is
+  in snippets/gw_applies.liquid, access rules in snippets/gw_open.liquid, and
+  unlock tokens in snippets/gw_unlocked.liquid.
+{%- endcomment -%}
+{%- liquid
+  assign cfg = app.metafields.gatewise.config.value
+  capture unlocked
+    render 'gw_unlocked'
+  endcapture
+  assign gw_denied = false
+  assign gw_idx = -1
+  assign gw_hide = ''
+  assign gw_nav = ''
+
+  assign main_sel = block.settings.content_selector | strip | remove: '<' | remove: '>' | remove: '{' | remove: '}'
+  if main_sel == blank
+    assign main_sel = "main, #MainContent, [role='main']"
+  endif
+
+  for gate in cfg.gates
+    capture applies
+      render 'gw_applies', gate: gate, product: product, collection: collection, page: page, blog: blog, article: article
+    endcapture
+    assign applies = applies | strip
+    unless applies == '1' or gate.hide or gate.nav
+      continue
+    endunless
+
+    capture open
+      render 'gw_open', gate: gate, unlocked: unlocked
+    endcapture
+    if open != blank
+      continue
+    endif
+
+    if applies == '1' and gw_denied == false
+      assign gw_denied = true
+      assign gw_idx = forloop.index0
+    endif
+
+    if gate.type == 'product' or gate.type == 'collection' or gate.type == 'page' or gate.type == 'blog'
+      assign prefix = '/' | append: gate.type | append: 's/'
+      for h in gate.handles
+        if gate.hide
+          assign gw_hide = gw_hide | append: prefix | append: h | append: ','
+        endif
+        if gate.nav
+          assign gw_nav = gw_nav | append: prefix | append: h | append: ','
+        endif
+      endfor
+    endif
+  endfor
+
+  assign gw_act = ''
+  assign gw_msg = ''
+  assign gw_url = ''
+  assign remote_js = ''
+  assign remote_seen = '|'
+  if gw_denied
+    assign dg = cfg.gates[gw_idx]
+    assign gw_act = dg.act
+    assign gw_msg = dg.msg
+    assign gw_url = dg.url
+
+    # Prompts the visitor can act on. Only uids, types and confirm text: never passcodes or IP ranges.
+    assign actionable = 'passcode,confirm,ip' | split: ','
+    for rule in dg.rules
+      for c in rule.c
+        if c.i or c.id == blank
+          continue
+        endif
+        if actionable contains c.t
+          assign needle = '|' | append: c.id | append: '|'
+          if unlocked contains needle or remote_seen contains needle
+            continue
+          endif
+          assign remote_seen = remote_seen | append: needle
+          assign j_id = c.id | json
+          assign j_t = c.t | json
+          assign j_p = c.p | default: '' | json
+          assign remote_js = remote_js | append: '{"id":' | append: j_id | append: ',"t":' | append: j_t | append: ',"p":' | append: j_p | append: '},'
+        endif
+      endfor
+    endfor
+    if gw_act == 'redirect'
+      if gw_url == blank or gw_url == request.path
+        assign gw_act = 'message'
+      endif
+    endif
+    if gw_act == 'login' and customer
+      assign gw_act = 'message'
+    endif
+  endif
+
+  # Translated messages for the shopper's language, falling back to the defaults.
+  assign locale = request.locale.iso_code | downcase
+  assign tm = cfg.msgs[locale]
+
+  assign return_to = request.path | url_encode
+  assign login_url = routes.account_login_url
+  if login_url contains '?'
+    assign login_url = login_url | append: '&'
+  else
+    assign login_url = login_url | append: '?'
+  endif
+  assign login_url = login_url | append: 'return_url=' | append: return_to | append: '&return_to=' | append: return_to
+-%}
+{%- if gw_denied and gw_act == 'redirect' and remote_js == blank -%}
+  <meta http-equiv="refresh" content="0;url={{ gw_url | escape }}">
+  <script>location.replace({{ gw_url | json }});</script>
+{%- elsif gw_denied -%}
+  <style>
+    {{ main_sel }} { visibility: hidden !important; }
+    .gatewise-denied { visibility: visible !important; }
+  </style>
+{%- endif -%}
+{%- if gw_denied or gw_hide != blank or gw_nav != blank -%}
+  <script>
+    window.Gatewise = {
+      denied: {{ gw_denied | json }},
+      action: {{ gw_act | json }},
+      message: {{ gw_msg | json }},
+      redirectUrl: {{ gw_url | json }},
+      remote: [{{ remote_js | remove_last: ',' }}],
+      proxy: "/apps/gatewise",
+      signedIn: {% if customer %}true{% else %}false{% endif %},
+      loginUrl: {{ login_url | json }},
+      hide: {{ gw_hide | split: ',' | json }},
+      nav: {{ gw_nav | split: ',' | json }},
+      main: {{ main_sel | json }},
+      t: {
+        login: {{ tm.login | default: cfg.msg.login | json }},
+        loginButton: {{ tm.loginButton | default: cfg.msg.loginButton | json }},
+        denied: {{ tm.denied | default: cfg.msg.denied | json }},
+        passcode: {{ tm.passcode | default: cfg.msg.passcode | json }},
+        passcodeButton: {{ tm.passcodeButton | default: cfg.msg.passcodeButton | json }},
+        passcodeError: {{ tm.passcodeError | default: cfg.msg.passcodeError | json }},
+        confirm: {{ tm.confirm | default: cfg.msg.confirm | json }},
+        confirmButton: {{ tm.confirmButton | default: cfg.msg.confirmButton | json }}
+      }
+    };
+  </script>
+  <script src="{{ 'gatewise.js' | asset_url }}" defer></script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Gatewise",
+  "target": "head",
+  "settings": [
+    {
+      "type": "text",
+      "id": "content_selector",
+      "label": "Page content selector",
+      "info": "Only needed if your theme or page builder doesn't put page content in <main>. Example: .pf-content"
+    }
+  ]
+}
+{% endschema %}

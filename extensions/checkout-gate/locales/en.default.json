@@ -1,0 +1,4 @@
+{
+  "name": "Gatewise checkout protection",
+  "description": "Blocks checkout for gated products the buyer isn't allowed to access."
+}

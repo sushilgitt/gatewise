@@ -1,0 +1,26 @@
+{%- comment -%}
+  Outputs "|uid1|uid2|": condition uids unlocked by a valid, unexpired token in the
+  `_gw` cart attribute. Tokens are "<uid>.<exp>.<hmac>" signed with
+  app.metafields.gatewise.secret (see app/lib/tokens.server.ts).
+{%- endcomment -%}
+{%- liquid
+  assign secret = app.metafields.gatewise.secret.value
+  assign out = '|'
+  if secret != blank and cart.attributes._gw != blank
+    assign now = 'now' | date: '%s' | plus: 0
+    assign tokens = cart.attributes._gw | split: ' '
+    for token in tokens limit: 20
+      assign parts = token | split: '.'
+      if parts.size == 3
+        assign exp = parts[1] | plus: 0
+        if exp > now
+          assign expected = parts[0] | append: '.' | append: parts[1] | hmac_sha256: secret
+          if expected == parts[2]
+            assign out = out | append: parts[0] | append: '|'
+          endif
+        endif
+      endif
+    endfor
+  endif
+  echo out
+-%}

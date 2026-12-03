@@ -1,0 +1,134 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
+  refreshToken        String?
+  refreshTokenExpires DateTime?
+
+  @@index([shop])
+}
+
+// One row per installed store. Created on first admin load.
+model Shop {
+  id            String    @id @default(cuid())
+  domain        String    @unique
+  installedAt   DateTime  @default(now())
+  uninstalledAt DateTime?
+  // Merchant-facing storefront settings (messages, defaults); see app/lib/settings.ts
+  settings      Json      @default("{}")
+  lastSyncedAt  DateTime?
+  syncError     String?
+  // Shopify Validation running our checkout function for this shop
+  validationId  String?
+  // Signs unlock tokens. Mirrored to an app-data metafield (Liquid) and, as HMAC
+  // midstates, to the checkout function config.
+  hmacSecret    String?
+  gates         Gate[]
+  inputLists    InputList[]
+  unlockEvents  UnlockEvent[]
+}
+
+// A gate protects resources of one type. Rules are ORed: any rule opens it.
+model Gate {
+  id              String       @id @default(cuid())
+  shopId          String
+  shop            Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name            String
+  // product | collection | page | blog | article | store (see app/lib/gates.ts)
+  resourceType    String
+  // [{ id: "gid://shopify/Product/1", handle: "x", title: "X" }]
+  resources       Json         @default("[]")
+  enabled         Boolean      @default(true)
+  hideFromLists   Boolean      @default(false)
+  hideNavLinks    Boolean      @default(false)
+  // login | message | redirect
+  deniedAction    String       @default("login")
+  deniedMessage   String?
+  redirectUrl     String?
+  // store gates only: ["home", "pages", "policies", "search"]
+  storeExceptions Json         @default("[]")
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  rules           AccessRule[]
+
+  @@index([shopId])
+}
+
+// Conditions in a rule are ANDed: all must pass for the rule to open the gate.
+model AccessRule {
+  id         String      @id @default(cuid())
+  gateId     String
+  gate       Gate        @relation(fields: [gateId], references: [id], onDelete: Cascade)
+  position   Int         @default(0)
+  conditions Condition[]
+
+  @@index([gateId])
+}
+
+model Condition {
+  id       String     @id @default(cuid())
+  ruleId   String
+  rule     AccessRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  position Int        @default(0)
+  // see CONDITION_TYPES in app/lib/gates.ts
+  type     String
+  // { uid, values, listId?, minutes?, prompt?, code? }
+  params   Json       @default("{}")
+  inverted Boolean    @default(false)
+
+  @@index([ruleId])
+}
+
+// Bulk passcodes or emails, used by conditions through params.listId.
+model InputList {
+  id        String   @id @default(cuid())
+  shopId    String
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name      String
+  // passcode | email
+  kind      String
+  // [{ v: "CODE", r?: "/pages/after-unlock" }]
+  entries   Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([shopId])
+}
+
+// One row per successful unlock through the app proxy.
+model UnlockEvent {
+  id           String   @id @default(cuid())
+  shopId       String
+  shop         Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  gateId       String?
+  conditionUid String
+  // passcode | secret_link | confirm | ip
+  kind         String
+  value        String?
+  customerId   String?
+  createdAt    DateTime @default(now())
+
+  @@index([shopId, createdAt])
+  @@index([shopId, customerId])
+}

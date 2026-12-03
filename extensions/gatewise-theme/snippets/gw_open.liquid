@@ -1,0 +1,93 @@
+{%- comment -%}
+  Outputs "1" when the visitor passes any of `gate`'s access rules.
+  A rule passes when every condition in it passes. `c.i` inverts a condition.
+  Condition codes come from app/lib/compile.ts; keep the checkout function in sync.
+
+  Params: gate (compiled gate), unlocked (output of gw_unlocked).
+{%- endcomment -%}
+{%- liquid
+  assign c_email = ''
+  assign c_tags = '|'
+  if customer
+    assign c_email = customer.email | downcase
+    assign c_tags = customer.tags | join: '|' | downcase | prepend: '|' | append: '|'
+  endif
+  assign v_host = request.host | downcase
+  assign v_country = localization.country.iso_code | downcase
+  assign v_market = localization.market.handle | downcase
+
+  assign open = false
+  for rule in gate.rules
+    assign rule_ok = true
+    if rule.c.size == 0
+      assign rule_ok = false
+    endif
+    for c in rule.c
+      assign pass = false
+      case c.t
+        when 'always'
+          assign pass = true
+        when 'signed_in'
+          if customer
+            assign pass = true
+          endif
+        when 'tag'
+          for tg in c.v
+            assign needle = '|' | append: tg | append: '|'
+            if c_tags contains needle
+              assign pass = true
+              break
+            endif
+          endfor
+        when 'email_in'
+          if customer and c.v contains c_email
+            assign pass = true
+          endif
+        when 'email_contains'
+          if customer
+            for part in c.v
+              if c_email contains part
+                assign pass = true
+                break
+              endif
+            endfor
+          endif
+        when 'domain'
+          if c.v contains v_host
+            assign pass = true
+          endif
+        when 'country'
+          if c.v contains v_country
+            assign pass = true
+          endif
+        when 'market'
+          if c.v contains v_market
+            assign pass = true
+          endif
+        when 'passcode', 'secret_link', 'confirm', 'ip'
+          assign needle = '|' | append: c.id | append: '|'
+          if unlocked contains needle
+            assign pass = true
+          endif
+      endcase
+      if c.i
+        if pass
+          assign pass = false
+        else
+          assign pass = true
+        endif
+      endif
+      unless pass
+        assign rule_ok = false
+        break
+      endunless
+    endfor
+    if rule_ok
+      assign open = true
+      break
+    endif
+  endfor
+  if open
+    echo '1'
+  endif
+-%}

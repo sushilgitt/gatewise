@@ -1,0 +1,17 @@
+node_modules
+.DS_Store
+/.cache
+/build
+/app/build
+/public/build/
+/public/_dev
+/app/public/build
+.env
+.env.*
+!.env.example
+/extensions/*/dist
+/extensions/*/generated
+.shopify/*
+.shopify.lock
+.react-router/
+/app/types/

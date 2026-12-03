@@ -1,0 +1,49 @@
+# $tags / $collectionIds come from the Validation's $app:vars metafield (app/lib/compile.ts).
+query CartValidationsGenerateRunInput($tags: [String!] = [], $collectionIds: [ID!] = []) {
+  validation {
+    config: metafield(namespace: "$app", key: "config") {
+      jsonValue
+    }
+  }
+  shop {
+    localTime {
+      date
+    }
+  }
+  localization {
+    country {
+      isoCode
+    }
+  }
+  cart {
+    # Unlock tokens written by the storefront (assets/gatewise.js)
+    tokens: attribute(key: "_gw") {
+      value
+    }
+    buyerIdentity {
+      customer {
+        email
+        hasTags(tags: $tags) {
+          tag
+          hasTag
+        }
+      }
+    }
+    lines {
+      merchandise {
+        __typename
+        ... on ProductVariant {
+          id
+          product {
+            id
+            title
+            inCollections(ids: $collectionIds) {
+              collectionId
+              isMember
+            }
+          }
+        }
+      }
+    }
+  }
+}

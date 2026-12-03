@@ -1,0 +1,41 @@
+# Run `npm run config:link` once to connect this folder to your Gatewise app in the
+# Partner Dashboard; it fills in client_id and the URLs.
+client_id = ""
+name = "Gatewise"
+application_url = "https://example.com"
+embedded = true
+
+[access_scopes]
+# read_products / read_content: resource pickers and lock targets
+# read_themes: detect whether the Gatewise app embed is on
+# read_validations / write_validations: install the checkout protection function
+# write_app_proxy: /apps/gatewise for passcodes, secret links and IP checks
+# read_locales: list published languages for message translations
+scopes = "read_products,read_content,read_themes,read_validations,write_validations,write_app_proxy,read_locales"
+
+[webhooks]
+api_version = "2026-07"
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/uninstalled"
+  topics = [ "app/uninstalled" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/scopes_update"
+  topics = [ "app/scopes_update" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/compliance"
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+
+[app_proxy]
+url = "/proxy"
+prefix = "apps"
+subpath = "gatewise"
+
+[auth]
+redirect_urls = [ "https://example.com/api/auth" ]
+
+[build]
+automatically_update_urls_on_dev = true
+include_config_on_deploy = true
