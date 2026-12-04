@@ -4,12 +4,12 @@ import { useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
-import { authenticate } from "../shopify.server";
 import { ensureShop } from "../models/shop.server";
 import { syncShop } from "../lib/compile.server";
 import { updateSettings } from "../lib/customers.server";
 import { getSettings, type PaymentRule } from "../lib/settings";
 import { splitList } from "../lib/gates";
+import { adminWithFeature } from "../lib/billing.server";
 
 type Draft = { methods: string; when: PaymentRule["when"]; tags: string };
 
@@ -17,13 +17,13 @@ const toDraft = (r: PaymentRule): Draft => ({ methods: r.methods.join(", "), whe
 const fromDraft = (d: Draft): PaymentRule => ({ methods: splitList(d.methods), when: d.when, tags: splitList(d.tags) });
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { session } = await adminWithFeature(request, "payments");
   const shop = await ensureShop(session.shop);
   return { rules: getSettings(shop.settings).paymentRules };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { admin, session } = await authenticate.admin(request);
+  const { admin, session } = await adminWithFeature(request, "payments");
   const body = (await request.json()) as { rules: PaymentRule[] };
   const incomplete = body.rules.filter((r) => !r.methods.length || !r.tags.length).length;
   if (incomplete) {

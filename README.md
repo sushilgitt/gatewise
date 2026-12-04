@@ -31,6 +31,15 @@ Press `p` in the CLI to open the app in your dev store.
 compile → checkout function run) and the tests of both functions
 (`extensions/checkout-gate/tests`, `extensions/payment-rules/tests`).
 
+## Plans and launch
+
+- Free / Basic / Pro plans (`app/lib/plans.ts`) through Shopify App Pricing. Set
+  `BILLING_ENABLED=true` once the plans exist; until then every shop gets Pro.
+- Admin > Access debugger simulates a visitor (or looks up a real customer) on a page and
+  explains every gate and condition.
+- Listing copy, assets, screencast script and the submission checklist:
+  [docs/APP_STORE.md](docs/APP_STORE.md).
+
 ## Integrations and developer surface
 
 - Klaviyo and Mailchimp (admin > Integrations): newsletter signup unlocks a gate; Klaviyo list or

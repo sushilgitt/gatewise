@@ -4,13 +4,13 @@ import { useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
-import { authenticate } from "../shopify.server";
 import { ensureShop } from "../models/shop.server";
 import { createApiKey, listApiKeys, revokeApiKey } from "../lib/api.server";
 import { RATE_PER_MINUTE } from "../lib/api";
+import { adminWithFeature } from "../lib/billing.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { session } = await adminWithFeature(request, "api");
   const shop = await ensureShop(session.shop);
   return { keys: await listApiKeys(shop.id), apiBase: `${process.env.SHOPIFY_APP_URL ?? ""}/api/v1` };
 };
@@ -18,7 +18,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 type Body = { intent: "create"; name: string } | { intent: "revoke"; id: string };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { session } = await adminWithFeature(request, "api");
   const shop = await ensureShop(session.shop);
   const body = (await request.json()) as Body;
   if (body.intent === "create") {

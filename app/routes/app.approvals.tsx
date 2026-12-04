@@ -4,10 +4,10 @@ import { useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
-import { authenticate } from "../shopify.server";
 import { ensureShop } from "../models/shop.server";
 import { getSettings, type ApprovalSettings } from "../lib/settings";
 import { retagCustomer, updateSettings } from "../lib/customers.server";
+import { adminWithFeature } from "../lib/billing.server";
 
 type Pending = { id: string; name: string; email: string; createdAt: string };
 type CustomerNode = {
@@ -18,7 +18,7 @@ type CustomerNode = {
 };
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { admin, session } = await authenticate.admin(request);
+  const { admin, session } = await adminWithFeature(request, "approval");
   const shop = await ensureShop(session.shop);
   const { approval } = getSettings(shop.settings);
 
@@ -52,7 +52,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { admin, session } = await authenticate.admin(request);
+  const { admin, session } = await adminWithFeature(request, "approval");
   const shop = await ensureShop(session.shop);
   const body = (await request.json()) as { intent: "settings" | "approve" | "reject"; approval?: ApprovalSettings; ids?: string[] };
 

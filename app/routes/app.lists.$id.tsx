@@ -4,17 +4,17 @@ import { redirect, useFetcher, useLoaderData, useNavigate } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
-import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { ensureShop } from "../models/shop.server";
 import { deleteInputList, getInputList, saveInputList } from "../models/inputList.server";
 import { MAX_LIST_ENTRIES, parseEntries, type ListEntry, type ListKind } from "../lib/lists";
 import { syncShop } from "../lib/compile.server";
+import { adminWithFeature } from "../lib/billing.server";
 
 const toText = (entries: ListEntry[]) => entries.map((e) => (e.r ? `${e.v} -> ${e.r}` : e.v)).join("\n");
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { session } = await adminWithFeature(request, "lists");
   const shop = await ensureShop(session.shop);
   if (params.id === "new") {
     return { isNew: true, listId: null, name: "", kind: "passcode" as ListKind, text: "", usedBy: 0 };
@@ -35,7 +35,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
 };
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
-  const { admin, session } = await authenticate.admin(request);
+  const { admin, session } = await adminWithFeature(request, "lists");
   const shop = await ensureShop(session.shop);
   const body = (await request.json()) as { intent: "save" | "delete"; name?: string; kind?: ListKind; text?: string };
   const isNew = params.id === "new";

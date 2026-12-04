@@ -4,16 +4,16 @@ import { useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
-import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { ensureShop } from "../models/shop.server";
 import { listGates } from "../models/gate.server";
 import { syncShop } from "../lib/compile.server";
 import { splitList } from "../lib/gates";
 import { installSecure, previewSecure, uninstallSecure, type SecureReport } from "../lib/secure/install.server";
+import { adminWithFeature } from "../lib/billing.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { session } = await adminWithFeature(request, "secure");
   const shop = await ensureShop(session.shop);
   return {
     enabled: shop.secureEnabled,
@@ -25,7 +25,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 type Body = { intent: "exclude" | "preview" | "install" | "uninstall"; files?: string };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { admin, session } = await authenticate.admin(request);
+  const { admin, session } = await adminWithFeature(request, "secure");
   const shop = await ensureShop(session.shop);
   const body = (await request.json()) as Body;
 

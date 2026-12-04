@@ -2,12 +2,12 @@ import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
-import { authenticate } from "../shopify.server";
 import { ensureShop } from "../models/shop.server";
 import { listInputLists } from "../models/inputList.server";
+import { adminWithFeature } from "../lib/billing.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { session } = await adminWithFeature(request, "lists");
   const shop = await ensureShop(session.shop);
   return { lists: await listInputLists(shop.id) };
 };

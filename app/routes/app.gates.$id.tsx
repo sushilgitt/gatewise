@@ -10,6 +10,9 @@ import { createGate, deleteGate, getGate, toGateInput, updateGate } from "../mod
 import { listInputLists } from "../models/inputList.server";
 import { allAudiences, type Audience } from "../lib/integrations.server";
 import { syncShop } from "../lib/compile.server";
+import { currentPlan } from "../lib/billing.server";
+import { planProblems } from "../lib/plans";
+import prisma from "../db.server";
 import {
   CONDITION_TYPES,
   CONTENT_TYPES,
@@ -99,10 +102,14 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   }
 
   const gate = body.gate!;
-  const errors = validateGate(gate);
+  const isNew = params.id === "new";
+  const plan = await currentPlan(admin.graphql, session.shop);
+  const errors = [
+    ...validateGate(gate),
+    ...planProblems(plan, gate, await prisma.gate.count({ where: { shopId: shop.id } }), isNew),
+  ];
   if (errors.length) return { ok: false as const, errors };
 
-  const isNew = params.id === "new";
   const saved = isNew ? await createGate(shop.id, gate) : await updateGate(shop.id, params.id!, gate);
   const sync = await syncShop(admin.graphql, session.shop);
   return { ok: true as const, id: saved.id, created: isNew, syncError: sync.syncError };

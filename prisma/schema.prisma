@@ -55,6 +55,10 @@ model Shop {
   secureExcluded         Json          @default("[]")
   // Last preview/install result shown on the Secure mode page
   secureReport           Json          @default("{}")
+  // Billing (app/lib/billing.server.ts): cached plan from Shopify App Pricing
+  planHandle             String?
+  planCheckedAt          DateTime?
+  trialEndsAt            DateTime?
   gates                  Gate[]
   inputLists             InputList[]
   unlockEvents           UnlockEvent[]

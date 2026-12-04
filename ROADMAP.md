@@ -66,9 +66,9 @@ condition can be inverted.
 - [x] Storefront JS API (`window.Gatewise.accessGranted(gateId)`)
 
 ### Phase 6: Billing and launch
-- [ ] Plans (Free / Basic / Pro) with limits; Shopify Billing
-- [ ] Access debugger ("why can't this customer see it?")
-- [ ] App Store listing assets, review checklist
+- [x] Plans (Free / Basic / Pro) with limits; Shopify Billing
+- [x] Access debugger ("why can't this customer see it?")
+- [x] App Store listing assets, review checklist
 
 ### Phase 7: After launch
 - [ ] Analytics (denied views per gate)

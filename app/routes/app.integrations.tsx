@@ -4,13 +4,13 @@ import { useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
-import { authenticate } from "../shopify.server";
 import { ensureShop } from "../models/shop.server";
 import { connect, disconnect, IntegrationError, listIntegrations } from "../lib/integrations.server";
 import { PROVIDERS, type Provider } from "../lib/gates";
+import { adminWithFeature } from "../lib/billing.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { session } = await adminWithFeature(request, "integrations");
   const shop = await ensureShop(session.shop);
   return { integrations: await listIntegrations(shop.id) };
 };
@@ -18,7 +18,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 type Body = { intent: "connect" | "disconnect"; provider: Provider; apiKey?: string; doubleOptIn?: boolean };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { session } = await adminWithFeature(request, "integrations");
   const shop = await ensureShop(session.shop);
   const body = (await request.json()) as Body;
   if (!PROVIDERS.some((p) => p.value === body.provider)) return { ok: false, message: "Unknown provider" };

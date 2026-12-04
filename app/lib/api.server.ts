@@ -6,6 +6,8 @@ import { syncShop } from "./compile.server";
 import { emptyGate, validateGate, type ConditionInput, type GateInput } from "./gates";
 import type { GateWithRules } from "../models/gate.server";
 import { toGateInput } from "../models/gate.server";
+import { cachedPlan } from "./billing.server";
+import { allowsFeature, planNeededFor, planProblems } from "./plans";
 
 /*
  * Public REST API (/api/v1/*) for managing gates and input lists from a
@@ -68,6 +70,9 @@ export async function authenticateApi(request: Request) {
   const key = await prisma.apiKey.findUnique({ where: { hash: sha256(token) }, include: { shop: true } });
   if (!key || key.shop.uninstalledAt) throw apiError(401, "Invalid API key.");
   if (rateLimited(key.id)) throw apiError(429, `Rate limit is ${RATE_PER_MINUTE} requests per minute.`);
+  if (!allowsFeature(await cachedPlan(key.shopId), "api")) {
+    throw apiError(402, `The REST API is on the ${planNeededFor((p) => allowsFeature(p, "api")).name} plan.`);
+  }
 
   if (!key.lastUsedAt || Date.now() - key.lastUsedAt.getTime() > 5 * 60_000) {
     await prisma.apiKey.update({ where: { id: key.id }, data: { lastUsedAt: new Date() } });
@@ -121,6 +126,13 @@ export function normalizeGate(body: unknown, base: GateInput = emptyGate()): Gat
   const errors = validateGate(gate);
   if (errors.length) throw apiError(422, "Invalid gate.", errors);
   return gate;
+}
+
+/** Rejects gates the shop's plan doesn't cover (gate count, condition types) with 402. */
+export async function enforcePlan(shopId: string, gate: GateInput, newGate: boolean) {
+  const count = await prisma.gate.count({ where: { shopId } });
+  const problems = planProblems(await cachedPlan(shopId), gate, count, newGate);
+  if (problems.length) throw apiError(402, "Not available on your plan.", problems);
 }
 
 export function serializeGate(gate: GateWithRules) {
