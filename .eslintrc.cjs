@@ -3,7 +3,7 @@ module.exports = {
   root: true,
   parserOptions: { ecmaVersion: "latest", sourceType: "module", ecmaFeatures: { jsx: true } },
   env: { browser: true, commonjs: true, es6: true },
-  ignorePatterns: ["!**/.server", "!**/.client", "app/types", "extensions/*/dist", "extensions/*/generated"],
+  ignorePatterns: ["!**/.server", "!**/.client", "app/types", "extensions/*/dist", "extensions/*/generated", "extensions-pending"],
   extends: ["eslint:recommended"],
   overrides: [
     {

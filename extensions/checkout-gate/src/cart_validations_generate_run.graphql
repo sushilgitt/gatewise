@@ -37,6 +37,12 @@ query CartValidationsGenerateRunInput(
       }
     }
     buyerIdentity {
+      purchasingCompany {
+        company {
+          id
+          name
+        }
+      }
       customer {
         email
         numberOfOrders

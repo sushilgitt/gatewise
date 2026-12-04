@@ -8,7 +8,13 @@ const P2 = "gid://shopify/Product/2";
 const C9 = "gid://shopify/Collection/9";
 
 type Line = { product: string; title?: string; collections?: string[]; variant?: string; vendor?: string; tags?: string[] };
-type Customer = { email: string; tags?: string[]; orders?: number; purchased?: string[] } | null;
+type Customer = {
+  email: string;
+  tags?: string[];
+  orders?: number;
+  purchased?: string[];
+  company?: { id: string; name: string };
+} | null;
 
 type Extra = {
   tokens?: string;
@@ -31,6 +37,7 @@ function input(config: Config | null, customer: Customer, lines: Line[], extra: 
       cost: { subtotalAmount: { amount: extra.subtotal ?? "10.0" } },
       buyerIdentity: customer
         ? {
+            purchasingCompany: customer.company ? { company: customer.company } : null,
             customer: {
               email: customer.email,
               numberOfOrders: customer.orders ?? 0,
@@ -191,6 +198,21 @@ describe("unlock tokens at checkout", () => {
     expect(check("a")).toBe(true);
     expect(check("a")).toBe(true);
     expect(check("zzz")).toBe(false);
+  });
+});
+
+describe("B2B", () => {
+  const co = { id: "gid://shopify/Company/7", name: "Acme Wholesale" };
+  test("any company, or listed companies by id or name", () => {
+    const any = gate({ rules: [{ c: [{ t: "b2b", v: [], i: false }] }] });
+    expect(errorsOf(cartValidationsGenerateRun(input(cfg(any), { email: "a@b.co", company: co }, [{ product: P1 }])))).toEqual([]);
+    expect(errorsOf(cartValidationsGenerateRun(input(cfg(any), { email: "a@b.co" }, [{ product: P1 }])))).toHaveLength(1);
+    const listed = gate({ rules: [{ c: [{ t: "b2b", v: ["7"], i: false }] }] });
+    expect(errorsOf(cartValidationsGenerateRun(input(cfg(listed), { email: "a@b.co", company: co }, [{ product: P1 }])))).toEqual([]);
+    const byName = gate({ rules: [{ c: [{ t: "b2b", v: ["acme wholesale"], i: false }] }] });
+    expect(errorsOf(cartValidationsGenerateRun(input(cfg(byName), { email: "a@b.co", company: co }, [{ product: P1 }])))).toEqual([]);
+    const other = gate({ rules: [{ c: [{ t: "b2b", v: ["8"], i: false }] }] });
+    expect(errorsOf(cartValidationsGenerateRun(input(cfg(other), { email: "a@b.co", company: co }, [{ product: P1 }])))).toHaveLength(1);
   });
 });
 

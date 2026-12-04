@@ -40,6 +40,18 @@ compile → checkout function run) and the tests of both functions
 - Listing copy, assets, screencast script and the submission checklist:
   [docs/APP_STORE.md](docs/APP_STORE.md).
 
+## Analytics, import and B2B
+
+- **Analytics**: the app embed sends one beacon per gate per browsing session when a
+  visitor is denied (`/apps/gatewise/event`, gate ids only). Admin > Analytics shows
+  denied visits, unlocks and the unlock rate per gate.
+- **Import customers** (Basic and up): a CSV of emails, tags and names becomes Shopify
+  customers with those tags. Runs in the background and resumes after a restart.
+- **B2B**: the "Customer buys for a B2B company" condition (any company, or listed names or
+  IDs) works on the storefront, at checkout and in the debugger.
+- **Customer account block** "Your members access": in `extensions-pending/members-access`
+  until Shopify grants network access; see [extensions-pending/README.md](extensions-pending/README.md).
+
 ## Integrations and developer surface
 
 - Klaviyo and Mailchimp (admin > Integrations): newsletter signup unlocks a gate; Klaviyo list or

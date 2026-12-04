@@ -5,16 +5,9 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { ensureShop } from "../models/shop.server";
+import { UNLOCK_KIND_LABELS as KIND_LABELS } from "../lib/analytics";
 
 const PAGE_SIZE = 50;
-const KIND_LABELS: Record<string, string> = {
-  passcode: "Passcode",
-  secret_link: "Secret link",
-  confirm: "Confirmed prompt",
-  ip: "IP address",
-  newsletter: "Newsletter signup",
-  klaviyo_member: "Klaviyo membership",
-};
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);

@@ -17,6 +17,8 @@ export interface Visitor {
   /** Numeric product ids the customer bought. */
   purchased: string[];
   country: string;
+  /** B2B company the customer buys for: name or numeric id; empty for none. */
+  company: string;
   market: string;
   host: string;
   subtotalCents: number;
@@ -146,6 +148,13 @@ export function evaluate(c: CompiledCondition, v: Visitor): ConditionResult {
       label = `${label}: ${list}`;
       pass = v.signedIn && Boolean(hit);
       why = pass ? `Contains "${hit}"` : "No match";
+      break;
+    }
+    case "b2b": {
+      const co = v.company.trim().toLowerCase();
+      label = c.v.length ? `${label}: ${list}` : `${label} (any)`;
+      pass = v.signedIn && Boolean(co) && (c.v.length === 0 || c.v.includes(co));
+      why = !v.signedIn || !co ? "Not buying for a company" : pass ? `Buys for ${v.company}` : `${v.company} isn't listed`;
       break;
     }
     case "order_count":

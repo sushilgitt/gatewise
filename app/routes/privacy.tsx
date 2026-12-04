@@ -32,6 +32,15 @@ export default function Privacy() {
           shopper is signed in.
         </li>
         <li>
+          Analytics: when a visitor reaches a gated page without access, the storefront sends the
+          gate&apos;s ID once per browsing session. We store only a daily count per gate, nothing about
+          the visitor.
+        </li>
+        <li>
+          Customer imports: emails, names and tags in a CSV the merchant uploads are kept only
+          while the import runs, then deleted. The customers are created in the merchant&apos;s store.
+        </li>
+        <li>
           Newsletter emails are sent straight to the merchant&apos;s own Klaviyo or Mailchimp account and
           are not kept by Gatewise.
         </li>

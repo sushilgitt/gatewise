@@ -29,6 +29,8 @@ export type Buyer = {
   /** Numeric product ids the customer bought (customer metafield, see app/lib/customers.server.ts). */
   purchased: Set<string>;
   country: string;
+  /** B2B purchasing company: numeric id and lowercased name. */
+  company: { id: string; name: string } | null;
   /** Is this condition uid unlocked by a valid, unexpired token? */
   unlocked: (uid: string) => boolean;
   cartProducts: Set<string>;
@@ -102,6 +104,11 @@ function conditionPasses(c: Condition, buyer: Buyer): boolean {
     case "email_contains":
       pass = buyer.signedIn && c.v.some((part) => buyer.email.includes(part));
       break;
+    case "b2b":
+      pass =
+        buyer.company !== null &&
+        (c.v.length === 0 || c.v.includes(buyer.company.id) || c.v.includes(buyer.company.name));
+      break;
     case "order_count":
       pass = buyer.signedIn && buyer.orders >= (c.n ?? 1);
       break;
@@ -174,6 +181,7 @@ export function cartValidationsGenerateRun(
       l.merchandise.__typename === "ProductVariant" ? [l.merchandise] : [],
     );
     const purchased = customer?.purchased?.jsonValue;
+    const company = input.cart.buyerIdentity?.purchasingCompany?.company;
     const rate = Number(input.presentmentCurrencyRate) || 1;
 
     const buyer: Buyer = {
@@ -183,6 +191,7 @@ export function cartValidationsGenerateRun(
       orders: customer?.numberOfOrders ?? 0,
       purchased: new Set(Array.isArray(purchased) ? purchased.map(String) : []),
       country: String(input.localization.country.isoCode).toLowerCase(),
+      company: company ? { id: legacy(company.id), name: company.name.toLowerCase() } : null,
       unlocked: tokenChecker(input.cart.tokens?.value, config.mid, time.date),
       cartProducts: new Set(variants.map((v) => legacy(v.product.id))),
       cartVariants: new Set(variants.map((v) => legacy(v.id))),

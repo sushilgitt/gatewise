@@ -26,3 +26,13 @@ export function localToEpoch(local: string, timeZone: string) {
   utc = naive - offsetMs(utc, timeZone);
   return Math.floor(utc / 1000);
 }
+
+/** Store-time clock for evaluating time conditions on the server: epoch seconds, ISO weekday, HHMM. */
+export function storeClock(timeZone: string, date = new Date()) {
+  const local = new Date(date.getTime() + offsetMs(date.getTime(), timeZone));
+  return {
+    now: Math.floor(date.getTime() / 1000),
+    weekday: ((local.getUTCDay() + 6) % 7) + 1,
+    hhmm: local.getUTCHours() * 100 + local.getUTCMinutes(),
+  };
+}

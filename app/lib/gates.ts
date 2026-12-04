@@ -77,6 +77,13 @@ export const CONDITION_TYPES = [
     help: "For example @acme.com. Passes if any of these match.",
   },
   {
+    value: "b2b",
+    group: "Customer",
+    label: "Customer buys for a B2B company",
+    input: "list",
+    help: "Company names or IDs, comma-separated. Leave empty for any company. Needs Shopify B2B.",
+  },
+  {
     value: "passcode",
     group: "Visitor",
     label: "Visitor enters a passcode",
@@ -456,7 +463,7 @@ export function validateGate(gate: GateInput): string[] {
       const meta = conditionMeta(c.type);
       if (!meta) {
         errors.push(`${where(i)}: unknown condition.`);
-      } else if (meta.input === "list" && c.values.length === 0 && !c.listId) {
+      } else if (meta.input === "list" && c.values.length === 0 && !c.listId && c.type !== "b2b") {
         errors.push(`${where(i)}: enter at least one value${meta.list ? " or choose a list" : ""}.`);
       } else if (c.type === "email_in" && c.values.some((v) => !EMAIL.test(v))) {
         errors.push(`${where(i)}: "${c.values.find((v) => !EMAIL.test(v))}" isn't an email address.`);

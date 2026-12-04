@@ -37,7 +37,7 @@ higher-plan conditions are blocked.
 
 1. **Protected customer data**, level 2 (name and email) for customers and orders. Needed for
    purchase history, customer approval, Klaviyo membership and the debugger's customer
-   lookup. After approval, uncomment the `orders/paid` and `customers/create` webhooks in
+   lookup, customer import and the customer account block. After approval, uncomment the `orders/paid` and `customers/create` webhooks in
    `shopify.app.toml` and deploy.
 2. **Theme file write exemption** (`themeFilesUpsert`), for secure mode. Suggested request:
 
@@ -49,6 +49,8 @@ higher-plan conditions are blocked.
    > menu loops in our own clearly marked snippets, so gated content is never rendered.
    > Merchants turn it on explicitly after a preview, can exclude files, and turning it off
    > restores the original files exactly. We re-apply it when a new theme is published.
+3. **Network access for customer account UI extensions**, for the "Your members access"
+   block. After approval follow `extensions-pending/README.md`.
 
 ## 2. Listing copy
 
@@ -65,7 +67,7 @@ sure gated products can't be bought by anyone without access.
 **Feature list:**
 
 - Gate products, variants, collections, pages, blog posts, vendors, product tags or the entire store
-- 23 conditions: customer tags, emails, passcodes, secret links, country, market, IP, cart, order history, dates and schedules
+- 24 conditions: B2B companies, customer tags, emails, passcodes, secret links, country, market, IP, cart, order history, dates and schedules
 - Hide prices and add to cart for wholesale, with theme blocks for custom layouts
 - Checkout protection, plus payment methods by customer tag
 - Customer registration approval, passcode and email lists, unlock log
@@ -73,6 +75,8 @@ sure gated products can't be bought by anyone without access.
 - Secure mode keeps gated content out of the page entirely (Pro)
 - REST and JavaScript APIs for developers (Pro)
 - Access debugger: see exactly why a customer can or can't get in
+- Analytics: denied visits and unlocks per gate
+- B2B company conditions and bulk customer import with tags
 
 **Privacy policy URL:** `https://<app domain>/privacy`
 

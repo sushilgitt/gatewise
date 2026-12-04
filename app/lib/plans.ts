@@ -6,7 +6,7 @@
 import { conditionMeta, type ConditionType, type ResourceType } from "./gates";
 
 export type PlanHandle = "free" | "basic" | "pro";
-export type Feature = "lists" | "payments" | "approval" | "integrations" | "api" | "secure";
+export type Feature = "lists" | "payments" | "approval" | "integrations" | "api" | "secure" | "import";
 
 export interface Plan {
   handle: PlanHandle;
@@ -40,11 +40,12 @@ export const PLANS: Plan[] = [
     price: "$9.99/month",
     maxGates: 10,
     conditions: "standard",
-    features: ["lists", "payments", "approval"],
+    features: ["lists", "payments", "approval", "import"],
     highlights: [
       "10 gates",
       "Passcodes, secret links, location, cart, order history and time conditions",
       "Wholesale price hiding, input lists, payment rules, customer approval",
+      "B2B company conditions and bulk customer import",
     ],
   },
   {
@@ -53,7 +54,7 @@ export const PLANS: Plan[] = [
     price: "$24.99/month",
     maxGates: null,
     conditions: "all",
-    features: ["lists", "payments", "approval", "integrations", "api", "secure"],
+    features: ["lists", "payments", "approval", "import", "integrations", "api", "secure"],
     highlights: [
       "Unlimited gates",
       "Secure mode: gated content never reaches the browser",
@@ -70,6 +71,7 @@ export const FEATURE_LABELS: Record<Feature, string> = {
   integrations: "Integrations",
   api: "The REST API",
   secure: "Secure mode",
+  import: "Customer import",
 };
 
 export function planFor(handle: string | null | undefined): Plan {

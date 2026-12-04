@@ -71,6 +71,6 @@ condition can be inverted.
 - [x] App Store listing assets, review checklist
 
 ### Phase 7: After launch
-- [ ] Analytics (denied views per gate)
-- [ ] Bulk customer import with tags
-- [ ] B2B and customer-account extension
+- [x] Analytics (denied views per gate)
+- [x] Bulk customer import with tags
+- [x] B2B and customer-account extension (the extension waits in `extensions-pending/` for network access)

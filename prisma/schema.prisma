@@ -64,6 +64,8 @@ model Shop {
   unlockEvents           UnlockEvent[]
   integrations           Integration[]
   apiKeys                ApiKey[]
+  gateStats              GateStat[]
+  importJobs             ImportJob[]
 }
 
 // A gate protects resources of one type. Rules are ORed: any rule opens it.
@@ -188,4 +190,35 @@ model ApiKey {
   createdAt  DateTime  @default(now())
 
   @@index([shopId])
+}
+
+// Analytics: unique denied browsing sessions per gate per day (no visitor data).
+model GateStat {
+  id     String   @id @default(cuid())
+  shopId String
+  shop   Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  gateId String
+  day    DateTime @db.Date
+  denied Int      @default(0)
+
+  @@unique([shopId, gateId, day])
+  @@index([shopId, day])
+}
+
+// Bulk customer import (app/lib/import.server.ts). Rows are cleared when the job ends.
+model ImportJob {
+  id        String   @id @default(cuid())
+  shopId    String
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  // queued | running | done | failed
+  status    String   @default("queued")
+  total     Int      @default(0)
+  processed Int      @default(0)
+  imported  Int      @default(0)
+  rows      Json     @default("[]")
+  errors    Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([shopId, createdAt])
 }

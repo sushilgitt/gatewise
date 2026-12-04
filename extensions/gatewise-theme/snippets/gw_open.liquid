@@ -9,6 +9,12 @@
 {%- liquid
   assign c_email = ''
   assign c_tags = '|'
+  assign c_company = ''
+  assign c_company_name = ''
+  if customer.b2b? and customer.current_company
+    assign c_company = customer.current_company.id | append: ''
+    assign c_company_name = customer.current_company.name | downcase
+  endif
   if customer
     assign c_email = customer.email | downcase
     assign c_tags = customer.tags | join: '|' | downcase | prepend: '|' | append: '|'
@@ -65,6 +71,12 @@
                 break
               endif
             endfor
+          endif
+        when 'b2b'
+          if c_company != blank
+            if c.v.size == 0 or c.v contains c_company or c.v contains c_company_name
+              assign pass = true
+            endif
           endif
         when 'domain'
           if c.v contains v_host

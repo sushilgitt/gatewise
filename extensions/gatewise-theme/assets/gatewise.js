@@ -324,7 +324,23 @@
     );
   }
 
+  // Analytics: one beacon per gate per browsing session. Only gate ids are sent.
+  function reportBlocked() {
+    var ids = gw.blocked || [];
+    if (!ids.length || !navigator.sendBeacon) return;
+    try {
+      var seen = (sessionStorage.getItem("gw_seen") || "").split(",");
+      var fresh = ids.filter(function (id) { return seen.indexOf(id) === -1; });
+      if (!fresh.length) return;
+      navigator.sendBeacon(gw.proxy + "/event", JSON.stringify({ ids: fresh }));
+      sessionStorage.setItem("gw_seen", seen.concat(fresh).join(","));
+    } catch (e) {
+      // Storage blocked (private mode): skip analytics.
+    }
+  }
+
   function run() {
+    reportBlocked();
     guardVariants();
     if (gw.mode === "commerce" && !gw.denied) {
       checkIp();

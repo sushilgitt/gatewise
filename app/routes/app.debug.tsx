@@ -60,6 +60,7 @@ type Body = {
   orders?: string;
   customerEmail?: string;
   country?: string;
+  company?: string;
   market?: string;
   host?: string;
   subtotal?: string;
@@ -176,6 +177,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     orders: customer ? Number(customer.numberOfOrders) || 0 : Number(b.orders) || 0,
     purchased: Array.isArray(purchased) ? purchased.map(String) : [],
     country: String(b.country ?? ""),
+    company: String(b.company ?? ""),
     market: String(b.market ?? ""),
     host: String(b.host ?? ""),
     subtotalCents: Math.round((Number(b.subtotal) || 0) * 100),
@@ -218,6 +220,7 @@ export default function Debugger() {
     tags: "",
     orders: "0",
     country: "US",
+    company: "",
     market: "",
     host: "",
     subtotal: "0",
@@ -301,6 +304,13 @@ export default function Debugger() {
                   onInput={(e) => set("orders", e.currentTarget.value)}
                 />
               </s-grid>
+              <s-text-field
+                label="B2B company (name or ID)"
+                value={v.company}
+                details="Leave empty for a retail customer."
+                disabled={!v.signedIn}
+                onInput={(e) => set("company", e.currentTarget.value)}
+              />
             </>
           )}
           <s-grid gridTemplateColumns="1fr 1fr 1fr 1fr" gap="base">

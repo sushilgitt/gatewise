@@ -95,6 +95,7 @@ describe("access debugger", () => {
     orders: 0,
     purchased: [],
     country: "US",
+    company: "",
     market: "",
     host: "",
     subtotalCents: 0,

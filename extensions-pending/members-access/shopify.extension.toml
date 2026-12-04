@@ -1,0 +1,15 @@
+# Customer account block listing the members-only areas a signed-in customer can open.
+api_version = "2026-07"
+
+[[extensions]]
+name = "t:name"
+handle = "members-access"
+type = "ui_extension"
+
+[[extensions.targeting]]
+module = "./src/MembersAccess.jsx"
+target = "customer-account.profile.block.render"
+
+[extensions.capabilities]
+# Calls the Gatewise backend (/customer/access) with the session token.
+network_access = true

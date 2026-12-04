@@ -26,6 +26,8 @@
   assign gw_variants = ''
   # Every gate's verdict for this visitor, for the storefront JS API (window.Gatewise.accessGranted).
   assign gw_access = ''
+  # Gates that cover this page and deny this visitor, counted once per session for Analytics.
+  assign gw_blocked = ''
 
   assign main_sel = block.settings.content_selector | strip | remove: '<' | remove: '>' | remove: '{' | remove: '}'
   if main_sel == blank
@@ -51,6 +53,9 @@
       continue
     endif
     assign gw_access = gw_access | append: j_gid | append: ':false,'
+    if applies == '1'
+      assign gw_blocked = gw_blocked | append: j_gid | append: ','
+    endif
     unless applies == '1' or gate.hide or gate.nav or var_gate
       continue
     endunless
@@ -162,7 +167,17 @@
 -%}
 {%- if gw_denied and gw_act == 'redirect' and remote_js == blank -%}
   <meta http-equiv="refresh" content="0;url={{ gw_url | escape }}">
-  <script>location.replace({{ gw_url | json }});</script>
+  <script>
+    try {
+      var gwSeen = (sessionStorage.getItem("gw_seen") || "").split(",");
+      var gwNew = [{{ gw_blocked | remove_last: ',' }}].filter(function (id) { return gwSeen.indexOf(id) === -1; });
+      if (gwNew.length && navigator.sendBeacon) {
+        navigator.sendBeacon("/apps/gatewise/event", JSON.stringify({ ids: gwNew }));
+        sessionStorage.setItem("gw_seen", gwSeen.concat(gwNew).join(","));
+      }
+    } catch (e) {}
+    location.replace({{ gw_url | json }});
+  </script>
 {%- elsif gw_denied -%}
   <style>
     {{ main_sel }} { visibility: hidden !important; }
@@ -182,6 +197,7 @@
   <script>
     window.Gatewise = {
       access: { {{- gw_access | remove_last: ',' -}} },
+      blocked: [{{ gw_blocked | remove_last: ',' }}],
       denied: {{ gw_denied | json }},
       mode: {{ gw_mode | json }},
       variants: {{ gw_variants | split: ',' | json }},
