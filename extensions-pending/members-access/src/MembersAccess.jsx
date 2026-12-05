@@ -3,7 +3,7 @@ import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 
 // Gatewise backend: set to application_url from shopify.app.toml before deploying.
-const APP_URL = 'https://gatewise.example.com';
+const APP_URL = 'https://gatewise.77.216.167.172.sslip.io';
 
 export default async () => {
   render(<MembersAccess />, document.body);

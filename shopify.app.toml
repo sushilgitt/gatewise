@@ -1,8 +1,7 @@
-# Run `npm run config:link` once to connect this folder to your Gatewise app in the
-# Partner Dashboard; it fills in client_id and the URLs.
-client_id = ""
+# Linked to the Gatewise app in the Partner Dashboard. The URLs point at the production VPS.
+client_id = "dc7dd22329cfb0f8cd309d2787816b34"
 name = "Gatewise"
-application_url = "https://example.com"
+application_url = "https://gatewise.77.216.167.172.sslip.io"
 embedded = true
 
 [access_scopes]
@@ -52,8 +51,9 @@ prefix = "apps"
 subpath = "gatewise"
 
 [auth]
-redirect_urls = [ "https://example.com/api/auth" ]
+redirect_urls = [ "https://gatewise.77.216.167.172.sslip.io/auth/callback" ]
 
 [build]
-automatically_update_urls_on_dev = true
+# Keep the production URLs when running `shopify app dev`.
+automatically_update_urls_on_dev = false
 include_config_on_deploy = true

@@ -3,6 +3,7 @@ api_version = "2026-07"
 [[extensions]]
 name = "t:name"
 handle = "checkout-gate"
+uid = "6d4c464a-8c98-d712-e5e7-77bbff8d63c0220e1a27"
 type = "function"
 description = "t:description"
 
