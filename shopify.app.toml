@@ -56,4 +56,3 @@ redirect_urls = [ "https://gatewise.77.216.167.172.sslip.io/auth/callback" ]
 [build]
 # Keep the production URLs when running `shopify app dev`.
 automatically_update_urls_on_dev = false
-include_config_on_deploy = true
