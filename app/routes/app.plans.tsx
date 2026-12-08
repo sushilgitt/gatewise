@@ -1,5 +1,5 @@
-import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, useLoaderData } from "react-router";
+import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
+import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
 import { authenticate } from "../shopify.server";
@@ -19,6 +19,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const feature = url.searchParams.get("feature") as Feature | null;
   return {
     billing: billingEnabled(),
+    pricingUrl: planSelectionUrl(session.shop),
     current: plan.handle,
     trialEndsAt: fresh?.trialEndsAt?.toISOString() ?? null,
     gateCount: await prisma.gate.count({ where: { shopId: shop.id } }),
@@ -31,14 +32,17 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
-// Plan changes happen on Shopify's hosted plan selection page.
-export const action = async ({ request }: ActionFunctionArgs) => {
-  const { session, redirect } = await authenticate.admin(request);
-  return redirect(planSelectionUrl(session.shop), { target: "_top" });
-};
+// Plan changes happen on Shopify's hosted plan selection page. It must open in the
+// top window (the admin), not inside the app iframe; App Bridge handles open(url, "_top").
+// A server-side redirect from a form post comes back as a 401 + reauthorize header,
+// which App Bridge doesn't follow for React Router data requests.
+function openPlanSelection(url: string) {
+  window.open(url, "_top");
+}
 
 export default function Plans() {
-  const { billing, current, trialEndsAt, gateCount, plans, welcome, needed } = useLoaderData<typeof loader>();
+  const { billing, pricingUrl, current, trialEndsAt, gateCount, plans, welcome, needed } =
+    useLoaderData<typeof loader>();
   const active = plans.find((p) => p.handle === current)!;
   const rank = (handle: string) => plans.findIndex((p) => p.handle === handle);
   const trialDays = trialEndsAt
@@ -78,9 +82,7 @@ export default function Plans() {
               : ""}
           </s-paragraph>
           {billing && (
-            <Form method="post">
-              <s-button type="submit">Change plan</s-button>
-            </Form>
+            <s-button onClick={() => openPlanSelection(pricingUrl)}>Change plan</s-button>
           )}
         </s-stack>
       </s-section>
@@ -99,11 +101,12 @@ export default function Plans() {
                 <s-badge tone="success">Current plan</s-badge>
               ) : (
                 billing && (
-                  <Form method="post">
-                    <s-button type="submit" variant={p.handle === "pro" ? "primary" : "secondary"}>
-                      {rank(p.handle) > rank(current) ? `Upgrade to ${p.name}` : `Switch to ${p.name}`}
-                    </s-button>
-                  </Form>
+                  <s-button
+                    variant={p.handle === "pro" ? "primary" : "secondary"}
+                    onClick={() => openPlanSelection(pricingUrl)}
+                  >
+                    {rank(p.handle) > rank(current) ? `Upgrade to ${p.name}` : `Switch to ${p.name}`}
+                  </s-button>
                 )
               )}
             </s-stack>
