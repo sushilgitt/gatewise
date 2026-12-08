@@ -14,8 +14,11 @@ must contain "Basic" or "Pro". Limits live in `app/lib/plans.ts`.
 | Plan name | Price | Trial | Welcome link |
 | --- | --- | --- | --- |
 | Free | $0 | none | `/app/plans` |
-| Basic | $9.99 / month | 14 days | `/app/plans` |
-| Pro | $24.99 / month | 14 days | `/app/plans` |
+| Basic | $9.99 / month | none | `/app/plans` |
+| Pro | $24.99 / month | none | `/app/plans` |
+
+Leave **Free trial** empty (0 days) on the paid plans: Gatewise has no trial. The Free plan is
+how merchants try the app.
 
 Copy each plan's feature bullets from `highlights` in `app/lib/plans.ts`. If you change a
 price, update `price` there too (display only).

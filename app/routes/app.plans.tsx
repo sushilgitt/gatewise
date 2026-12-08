@@ -113,7 +113,7 @@ export default function Plans() {
 
       <s-section>
         <s-paragraph color="subdued">
-          Paid plans include a free trial. Charges appear on your Shopify bill, and you can upgrade,
+          Paid plans are billed from the day you subscribe. Charges appear on your Shopify bill, and you can upgrade,
           downgrade or cancel any time. Downgrading never removes protection from existing gates.
         </s-paragraph>
       </s-section>
