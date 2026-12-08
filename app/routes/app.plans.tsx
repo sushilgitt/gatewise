@@ -5,7 +5,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { ensureShop } from "../models/shop.server";
-import { billingEnabled, currentPlan, planSelectionUrl } from "../lib/billing.server";
+import { billingEnabled, currentPlan } from "../lib/billing.server";
 import { allowsFeature, FEATURE_LABELS, planNeededFor, PLANS, type Feature } from "../lib/plans";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -19,7 +19,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const feature = url.searchParams.get("feature") as Feature | null;
   return {
     billing: billingEnabled(),
-    pricingUrl: planSelectionUrl(session.shop),
+    // A full page load (with the embedded params) so the _top redirect works; see app.plan-selection.tsx.
+    selectionPath: `/app/plan-selection?${new URLSearchParams({
+      shop: session.shop,
+      host: Buffer.from(`admin.shopify.com/store/${session.shop.replace(".myshopify.com", "")}`).toString("base64"),
+      embedded: "1",
+    })}`,
     current: plan.handle,
     trialEndsAt: fresh?.trialEndsAt?.toISOString() ?? null,
     gateCount: await prisma.gate.count({ where: { shopId: shop.id } }),
@@ -32,16 +37,13 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
-// Plan changes happen on Shopify's hosted plan selection page. It must open in the
-// top window (the admin), not inside the app iframe; App Bridge handles open(url, "_top").
-// A server-side redirect from a form post comes back as a 401 + reauthorize header,
-// which App Bridge doesn't follow for React Router data requests.
-function openPlanSelection(url: string) {
-  window.open(url, "_top");
+// Plan changes happen on Shopify's hosted plan selection page (app.plan-selection.tsx redirects there).
+function openPlanSelection(path: string) {
+  window.location.assign(path);
 }
 
 export default function Plans() {
-  const { billing, pricingUrl, current, trialEndsAt, gateCount, plans, welcome, needed } =
+  const { billing, selectionPath, current, trialEndsAt, gateCount, plans, welcome, needed } =
     useLoaderData<typeof loader>();
   const active = plans.find((p) => p.handle === current)!;
   const rank = (handle: string) => plans.findIndex((p) => p.handle === handle);
@@ -82,7 +84,7 @@ export default function Plans() {
               : ""}
           </s-paragraph>
           {billing && (
-            <s-button onClick={() => openPlanSelection(pricingUrl)}>Change plan</s-button>
+            <s-button onClick={() => openPlanSelection(selectionPath)}>Change plan</s-button>
           )}
         </s-stack>
       </s-section>
@@ -103,7 +105,7 @@ export default function Plans() {
                 billing && (
                   <s-button
                     variant={p.handle === "pro" ? "primary" : "secondary"}
-                    onClick={() => openPlanSelection(pricingUrl)}
+                    onClick={() => openPlanSelection(selectionPath)}
                   >
                     {rank(p.handle) > rank(current) ? `Upgrade to ${p.name}` : `Switch to ${p.name}`}
                   </s-button>
