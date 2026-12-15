@@ -50,6 +50,12 @@ url = "/proxy"
 prefix = "apps"
 subpath = "gatewise"
 
+[network_access]
+# Storefront code only talks to the shop's own domain (the /apps/gatewise proxy and
+# /cart.js) and loads gatewise.js from Shopify's CDN, so no external source is needed.
+# Add an origin here before any theme or proxy code calls another server.
+allowed_sources = []
+
 [auth]
 redirect_urls = [ "https://gatewise.77.216.167.172.sslip.io/auth/callback" ]
 
