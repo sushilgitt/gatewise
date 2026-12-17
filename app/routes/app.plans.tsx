@@ -12,9 +12,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const shop = await ensureShop(session.shop);
   const url = new URL(request.url);
-  // Shopify appends plan_handle when the merchant comes back from the plan selection page.
-  const returning = url.searchParams.has("plan_handle");
-  const plan = await currentPlan(admin.graphql, session.shop, returning);
+  // Shopify returns the merchant with charge_id (or plan_handle) after they choose a plan,
+  // and may land on any page. This page always re-reads the subscription so the plan shown
+  // is never a cached value from before the change.
+  const returning = url.searchParams.has("plan_handle") || url.searchParams.has("charge_id");
+  const plan = await currentPlan(admin.graphql, session.shop, true);
   const fresh = await prisma.shop.findUnique({ where: { id: shop.id } });
   const feature = url.searchParams.get("feature") as Feature | null;
   return {
