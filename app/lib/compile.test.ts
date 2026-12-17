@@ -246,4 +246,11 @@ describe("purchase history helpers", () => {
       .join("\n");
     expect([...purchasesFromJsonl(jsonl)].map(([c, ids]) => [c, [...ids]])).toEqual([["gid://shopify/Customer/7", ["10"]]]);
   });
+
+  test("bulk access denial becomes a neutral merchant message", async () => {
+    const { explainBackfillError, BACKFILL_UNAVAILABLE } = await import("./customers.server");
+    const denied = '[{"message":"Access denied for bulkOperationRunQuery field."}]';
+    expect(explainBackfillError(denied)).toBe(BACKFILL_UNAVAILABLE);
+    expect(explainBackfillError("Shopify is down")).toBe("Shopify is down");
+  });
 });

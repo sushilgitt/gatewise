@@ -51,24 +51,43 @@ export async function addPurchases(graphql: GraphQL, customerGid: string, produc
   assertNoUserErrors(errors, "Purchase history");
 }
 
+export const BACKFILL_UNAVAILABLE =
+  "Importing past orders isn't available for Gatewise yet. Try again later, or contact support.";
+
+/**
+ * Shopify refuses bulkOperationRunQuery until bulk operations are enabled for the
+ * app. The merchant can't fix that, so show a neutral message and keep Shopify's
+ * text in the server log (the caller logs it).
+ */
+export function explainBackfillError(message: string) {
+  return /access denied/i.test(message) ? BACKFILL_UNAVAILABLE : message;
+}
+
 export async function startPurchaseBackfill(graphql: GraphQL) {
-  const data = await gql(
-    graphql,
-    `#graphql
-    mutation GatewiseBackfill($query: String!) {
-      bulkOperationRunQuery(query: $query) {
-        bulkOperation { id status }
-        userErrors { field message }
-      }
-    }`,
-    {
-      query: `{
-        orders(query: "financial_status:paid OR financial_status:partially_refunded") {
-          edges { node { id customer { id } lineItems { edges { node { product { id } } } } } }
+  let data: { bulkOperationRunQuery: { bulkOperation: { id: string; status: string } | null; userErrors: { message: string }[] } };
+  try {
+    data = await gql(
+      graphql,
+      `#graphql
+      mutation GatewiseBackfill($query: String!) {
+        bulkOperationRunQuery(query: $query) {
+          bulkOperation { id status }
+          userErrors { field message }
         }
       }`,
-    },
-  );
+      {
+        query: `{
+          orders(query: "financial_status:paid OR financial_status:partially_refunded") {
+            edges { node { id customer { id } lineItems { edges { node { product { id } } } } } }
+          }
+        }`,
+      },
+    );
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    console.error("Purchase history sync failed:", message);
+    throw new Error(explainBackfillError(message));
+  }
   assertNoUserErrors(data.bulkOperationRunQuery.userErrors, "Purchase history sync");
   return data.bulkOperationRunQuery.bulkOperation as { id: string; status: string };
 }
