@@ -28,13 +28,6 @@
   assign v_hhmm = 'now' | date: '%H%M' | plus: 0
   assign v_cart_products = cart.items | map: 'product_id' | join: '|' | prepend: '|' | append: '|'
   assign v_cart_variants = cart.items | map: 'variant_id' | join: '|' | prepend: '|' | append: '|'
-  assign v_bought = '|'
-  if customer
-    assign bought = customer.metafields['$app:gatewise'].purchased.value
-    if bought
-      assign v_bought = bought | join: '|' | prepend: '|' | append: '|'
-    endif
-  endif
 
   assign open = false
   for rule in gate.rules
@@ -94,22 +87,18 @@
           if customer and customer.orders_count >= c.n
             assign pass = true
           endif
-        when 'purchased', 'cart_product', 'cart_variant'
-          assign hay = v_bought
-          if c.t == 'cart_product'
-            assign hay = v_cart_products
-          elsif c.t == 'cart_variant'
+        when 'cart_product', 'cart_variant'
+          assign hay = v_cart_products
+          if c.t == 'cart_variant'
             assign hay = v_cart_variants
           endif
-          if c.t != 'purchased' or customer
-            for id in c.v
-              assign needle = '|' | append: id | append: '|'
-              if hay contains needle
-                assign pass = true
-                break
-              endif
-            endfor
-          endif
+          for id in c.v
+            assign needle = '|' | append: id | append: '|'
+            if hay contains needle
+              assign pass = true
+              break
+            endif
+          endfor
         when 'cart_subtotal'
           if cart.items_subtotal_price >= c.n
             assign pass = true
@@ -134,14 +123,7 @@
               assign pass = true
             endif
           endif
-        when 'liquid'
-          capture custom
-            render 'gw_custom', kind: 'cond', id: c.id, product: product, collection: collection, page: page, blog: blog, article: article
-          endcapture
-          if custom contains 'true'
-            assign pass = true
-          endif
-        when 'passcode', 'secret_link', 'confirm', 'ip', 'newsletter', 'klaviyo_member'
+        when 'passcode', 'secret_link', 'confirm', 'ip'
           assign needle = '|' | append: c.id | append: '|'
           if unlocked contains needle
             assign pass = true

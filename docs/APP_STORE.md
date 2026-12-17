@@ -30,7 +30,6 @@ Then set on the server:
 | `BILLING_ENABLED` | `true` |
 | `APP_HANDLE` | The app handle in the plan selection URL (default `gatewise`) |
 | `SUPPORT_EMAIL` | Support address, shown on `/privacy` |
-| `ENCRYPTION_KEY` | 64 hex chars (Klaviyo / Mailchimp credentials) |
 
 With `BILLING_ENABLED` unset every shop gets Pro, so development stores stay fully usable.
 Downgrades never remove protection: existing gates keep working, only new gates and
@@ -38,22 +37,8 @@ higher-plan conditions are blocked.
 
 ### Approvals to request
 
-1. **Protected customer data**, level 2 (name and email) for customers and orders. Needed for
-   purchase history, customer approval, Klaviyo membership and the debugger's customer
-   lookup, customer import and the customer account block. After approval, uncomment the `orders/paid` and `customers/create` webhooks in
-   `shopify.app.toml` and deploy.
-2. **Theme file write exemption** (`themeFilesUpsert`), for secure mode. Suggested request:
-
-   > Gatewise is an access-control app. Merchants gate products, collections, pages or their
-   > whole store to customers with a tag, passcode, secret link, location and similar
-   > conditions. Our theme app extension can only hide gated content in the browser, which
-   > leaves it in the page source, so it isn't suitable for paid or confidential content.
-   > Secure mode uses themeFilesUpsert to wrap `content_for_layout` and product, search and
-   > menu loops in our own clearly marked snippets, so gated content is never rendered.
-   > Merchants turn it on explicitly after a preview, can exclude files, and turning it off
-   > restores the original files exactly. We re-apply it when a new theme is published.
-3. **Network access for customer account UI extensions**, for the "Your members access"
-   block. After approval follow `extensions-pending/README.md`.
+1. **Protected customer data**, level 2 (name and email), only for the access debugger's
+   customer lookup. Drop it if the reviewer doesn't need the lookup.
 
 ## 2. Listing copy
 
@@ -70,16 +55,13 @@ sure gated products can't be bought by anyone without access.
 **Feature list:**
 
 - Gate products, variants, collections, pages, blog posts, vendors, product tags or the entire store
-- 24 conditions: B2B companies, customer tags, emails, passcodes, secret links, country, market, IP, cart, order history, dates and schedules
+- 19 conditions: B2B companies, customer tags, emails, passcodes, secret links, country, market, IP, cart, order count, dates and schedules
 - Hide prices and add to cart for wholesale, with theme blocks for custom layouts
-- Checkout protection, plus payment methods by customer tag
-- Customer registration approval, passcode and email lists, unlock log
-- Klaviyo and Mailchimp: unlock by subscribing (Pro)
-- Secure mode keeps gated content out of the page entirely (Pro)
-- REST and JavaScript APIs for developers (Pro)
+- Checkout protection
+- Passcode and email lists, unlock log
 - Access debugger: see exactly why a customer can or can't get in
 - Analytics: denied visits and unlocks per gate
-- B2B company conditions and bulk customer import with tags
+- B2B company conditions
 
 **Privacy policy URL:** `https://<app domain>/privacy`
 
@@ -101,7 +83,6 @@ Shot list, taken on a dev store with the Dawn theme:
 3. Passcode prompt on a gated page.
 4. Access debugger result for a customer, with rules explained.
 5. Plans page.
-6. Secure mode preview (Pro).
 
 ## 4. Screencast script (3 minutes max, English or subtitled)
 
@@ -117,9 +98,8 @@ Shot list, taken on a dev store with the Dawn theme:
 ## 5. Submission checklist
 
 - [ ] Plans created in the Partner Dashboard (section 1), `BILLING_ENABLED=true` on the server, upgrade and downgrade tested on a dev store
-- [ ] `ENCRYPTION_KEY`, `SUPPORT_EMAIL` and `APP_HANDLE` set in production
-- [ ] Protected customer data requested; webhooks enabled after approval
-- [ ] Theme write exemption requested (secure mode stays off until granted)
+- [ ] `SUPPORT_EMAIL` and `APP_HANDLE` set in production
+- [ ] Protected customer data requested for the debugger's customer lookup (or the lookup dropped)
 - [ ] `npm run deploy` run from a machine where the Function build works (see the README's Windows notes)
 - [ ] App icon and 3 to 6 screenshots uploaded
 - [ ] Screencast recorded (section 4)
@@ -136,12 +116,11 @@ Things a reviewer is likely to look at, and where the answer is in the code:
   `currentAppInstallation.activeSubscriptions` and sends merchants to Shopify's hosted plan
   page (`app/lib/billing.server.ts`, `app/routes/app.plans.tsx`). No off-platform payments.
 - **Theme changes use a theme app extension.** Storefront features run in
-  `extensions/gatewise-theme`. Secure mode is the only theme file writer: opt-in, previewed,
-  reversible, and it fails safely without the exemption (`app/lib/secure`).
+  `extensions/gatewise-theme`. The app never writes to merchant theme files.
 - **Mandatory compliance webhooks** are handled in `app/routes/webhooks.compliance.tsx`;
   `app/uninstalled` clears sessions.
 - **Data collected on the storefront goes back to the merchant.** Unlocks are listed on the
-  Unlock log page; newsletter emails go straight to the merchant's Klaviyo or Mailchimp.
+  Unlock log page; analytics store only daily counts per gate.
 - **Session tokens and embedded UI.** The admin is embedded, uses App Bridge and Polaris web
   components, and authenticates with session tokens.
 - **Performance.** The app embed is one small deferred script; Liquid does the gating, so no

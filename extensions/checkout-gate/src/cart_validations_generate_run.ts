@@ -26,8 +26,6 @@ export type Buyer = {
   email: string;
   tags: Set<string>;
   orders: number;
-  /** Numeric product ids the customer bought (customer metafield, see app/lib/customers.server.ts). */
-  purchased: Set<string>;
   country: string;
   /** B2B purchasing company: numeric id and lowercased name. */
   company: { id: string; name: string } | null;
@@ -112,9 +110,6 @@ function conditionPasses(c: Condition, buyer: Buyer): boolean {
     case "order_count":
       pass = buyer.signedIn && buyer.orders >= (c.n ?? 1);
       break;
-    case "purchased":
-      pass = buyer.signedIn && c.v.some((id) => buyer.purchased.has(id));
-      break;
     case "cart_product":
       pass = c.v.some((id) => buyer.cartProducts.has(id));
       break;
@@ -131,8 +126,6 @@ function conditionPasses(c: Condition, buyer: Buyer): boolean {
     case "secret_link":
     case "confirm":
     case "ip":
-    case "newsletter":
-    case "klaviyo_member":
       pass = Boolean(c.id && buyer.unlocked(c.id));
       break;
     case "date_after":
@@ -149,7 +142,6 @@ function conditionPasses(c: Condition, buyer: Buyer): boolean {
     }
     case "domain":
     case "market":
-    case "liquid":
       // Not visible to checkout functions; the storefront enforces these.
       return true;
     default:
@@ -180,7 +172,6 @@ export function cartValidationsGenerateRun(
     const variants = input.cart.lines.flatMap((l) =>
       l.merchandise.__typename === "ProductVariant" ? [l.merchandise] : [],
     );
-    const purchased = customer?.purchased?.jsonValue;
     const company = input.cart.buyerIdentity?.purchasingCompany?.company;
     const rate = Number(input.presentmentCurrencyRate) || 1;
 
@@ -189,7 +180,6 @@ export function cartValidationsGenerateRun(
       email: (customer?.email ?? "").toLowerCase(),
       tags: new Set((customer?.hasTags ?? []).filter((t) => t.hasTag).map((t) => t.tag.toLowerCase())),
       orders: customer?.numberOfOrders ?? 0,
-      purchased: new Set(Array.isArray(purchased) ? purchased.map(String) : []),
       country: String(input.localization.country.isoCode).toLowerCase(),
       company: company ? { id: legacy(company.id), name: company.name.toLowerCase() } : null,
       unlocked: tokenChecker(input.cart.tokens?.value, config.mid, time.date),

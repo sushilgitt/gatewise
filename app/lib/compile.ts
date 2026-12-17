@@ -14,9 +14,11 @@
  * Pure: no database or network access, so it can be unit-tested.
  */
 import {
+  conditionMeta,
   legacyId,
   NAMED_TYPES,
   REMOTE_CONDITIONS,
+  RESOURCE_TYPES,
   type ConditionType,
   type GateResource,
   type ResourceType,
@@ -146,7 +148,7 @@ export const DATE_SLOTS = 1;
 export const SCHEDULE_SLOTS = 1;
 
 const HANDLE_TYPES = ["product", "collection", "page", "blog"];
-const ID_INPUTS: ConditionType[] = ["purchased", "cart_product", "cart_variant"];
+const ID_INPUTS: ConditionType[] = ["cart_product", "cart_variant"];
 
 type Target = "storefront" | "checkout";
 
@@ -183,9 +185,6 @@ function compileCondition(
   if (ID_INPUTS.includes(type)) return { ...base, v: values.map(legacyId) };
 
   switch (type) {
-    case "liquid":
-      // The code itself lives in the theme (secure mode's gatewise-custom snippet), keyed by uid.
-      return { ...base, id: params.uid };
     case "order_count":
       return { ...base, n: Math.max(1, Math.floor(Number(params.amount) || 1)) };
     case "cart_subtotal": {
@@ -213,8 +212,14 @@ function compileCondition(
   return { ...base, v: [...new Set(all.map((s) => s.trim().toLowerCase()).filter(Boolean))] };
 }
 
+/** Rules with a condition from a removed feature can't open; the gate fails closed until it's edited. */
+const isKnownRule = (rule: CompilableGate["rules"][number]) =>
+  rule.conditions.every((c) => conditionMeta(c.type) !== undefined);
+const isKnownGate = (gate: CompilableGate) =>
+  RESOURCE_TYPES.some((r) => r.value === gate.resourceType) && gate.rules.every(isKnownRule);
+
 function compileRules(gate: CompilableGate, lists: ListEntries, target: Target, timeZone: string): CompiledRule[] {
-  return gate.rules.map((rule) => ({
+  return gate.rules.filter(isKnownRule).map((rule) => ({
     c: rule.conditions.map((c) => compileCondition(c, lists, target, timeZone)),
   }));
 }
@@ -275,8 +280,14 @@ export function compile(gates: CompilableGate[], settings: ShopSettings, options
   const { messages } = settings;
   const lists = options.lists ?? new Map();
   const timeZone = options.timeZone || "UTC";
-  const enabled = gates.filter((g) => g.enabled);
+  // Gates on a removed resource type (custom Liquid) are left out, so they protect nothing until edited.
+  const enabled = gates.filter((g) => g.enabled && RESOURCE_TYPES.some((r) => r.value === g.resourceType));
   const warnings: string[] = [];
+  if (gates.some((g) => g.enabled && !isKnownGate(g))) {
+    warnings.push(
+      "Some gates use features that have been removed. Rules that use them can't open, and gates on removed types are off, until you edit them.",
+    );
+  }
 
   const storefront: StorefrontConfig = {
     v: 1,

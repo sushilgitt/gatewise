@@ -27,9 +27,9 @@ Press `p` in the CLI to open the app in your dev store.
 
 ## Tests
 
-`npm test` runs the compiler tests (`app/lib/compile.test.ts`, including an end-to-end
-compile → checkout function run) and the tests of both functions
-(`extensions/checkout-gate/tests`, `extensions/payment-rules/tests`).
+`npm test` runs the compiler and access-debugger tests (`app/lib/*.test.ts`, including an
+end-to-end compile → checkout function run) and the checkout function tests
+(`extensions/checkout-gate/tests`).
 
 ## Plans and launch
 
@@ -40,48 +40,33 @@ compile → checkout function run) and the tests of both functions
 - Listing copy, assets, screencast script and the submission checklist:
   [docs/APP_STORE.md](docs/APP_STORE.md).
 
-## Analytics, import and B2B
+## Analytics, input lists and B2B
 
 - **Analytics**: the app embed sends one beacon per gate per browsing session when a
   visitor is denied (`/apps/gatewise/event`, gate ids only). Admin > Analytics shows
   denied visits, unlocks and the unlock rate per gate.
-- **Import customers** (Basic and up): a CSV of emails, tags and names becomes Shopify
-  customers with those tags. Runs in the background and resumes after a restart.
+- **Input lists** (Basic and up): passcodes and email lists, pasted or uploaded as CSV.
 - **B2B**: the "Customer buys for a B2B company" condition (any company, or listed names or
   IDs) works on the storefront, at checkout and in the debugger.
 - **Customer account block** "Your members access": in `extensions-pending/members-access`
   until Shopify grants network access; see [extensions-pending/README.md](extensions-pending/README.md).
 
-## Integrations and developer surface
+## Scope for the first review
 
-- Klaviyo and Mailchimp (admin > Integrations): newsletter signup unlocks a gate; Klaviyo list or
-  segment membership for signed-in customers. API keys are encrypted with `ENCRYPTION_KEY`
-  (see `.env.example`). Membership lookups read the customer's email, so they also need
-  protected customer data access.
-- REST API, storefront JS API and the Liquid access snippet: see [docs/DEVELOPERS.md](docs/DEVELOPERS.md).
+The first submission covers the gate engine, storefront and checkout enforcement, passcode
+and secret-link unlocks, input lists, the access debugger, analytics and B2B conditions.
+Secure mode, Klaviyo and Mailchimp, the REST and JavaScript APIs, customer import, payment
+rules, customer approval and purchase history were removed for this review. The Prisma
+schema still has their tables and columns; a migration will drop them after approval.
 
-## Secure mode
-
-By default gates work in the browser (the theme app embed hides content) with checkout
-protection. Secure mode (admin > Secure mode) writes Gatewise into the published theme so
-gated pages and gated items in product, search and menu loops are never rendered. It needs
-the `write_themes` scope plus Shopify's theme-write exemption; until that is granted the
-page reports it and nothing changes.
-
-- Every edit sits between `gatewise:begin`/`gatewise:item` markers; turning it off strips
-  them and deletes `snippets/gatewise*.liquid`, restoring the files exactly.
-- The `themes/publish` webhook re-applies it when another theme is published.
-- Custom Liquid gates and the custom Liquid condition only run in secure mode (the theme
-  app embed can't execute merchant Liquid).
-- Not covered: `/products/<handle>.js` and `.json`, other sales channels, and loops
-  written inside `{% liquid %}` tags. Checkout protection still blocks purchases.
+Gates saved before the removal that use a removed condition don't open until edited
+(their rule fails closed). Gates on the removed custom Liquid resource are left out of
+the storefront and checkout. The sync warns about both on Home.
 
 ## Protected customer data
 
-Purchase history ("Customer has bought a product") and registration approval use the
-`orders/paid` and `customers/create` webhooks and read customer names and emails. Shopify
-only allows them once the app is approved for protected customer data (Partner Dashboard >
-API access). After approval, uncomment the two subscriptions in `shopify.app.toml`.
+The access debugger's customer lookup reads customer emails, so it needs protected customer
+data access (Partner Dashboard > API access). The rest of the app works without it.
 
 ## Windows: Smart App Control
 

@@ -46,9 +46,6 @@ query CartValidationsGenerateRunInput(
       customer {
         email
         numberOfOrders
-        purchased: metafield(namespace: "$app:gatewise", key: "purchased") {
-          jsonValue
-        }
         hasTags(tags: $tags) {
           tag
           hasTag

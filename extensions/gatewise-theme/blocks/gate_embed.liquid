@@ -24,8 +24,6 @@
   assign gw_cidx = -1
   assign gw_sel = ''
   assign gw_variants = ''
-  # Every gate's verdict for this visitor, for the storefront JS API (window.Gatewise.accessGranted).
-  assign gw_access = ''
   # Gates that cover this page and deny this visitor, counted once per session for Analytics.
   assign gw_blocked = ''
 
@@ -47,12 +45,9 @@
     capture open
       render 'gw_open', gate: gate, unlocked: unlocked, product: product, collection: collection, page: page, blog: blog, article: article
     endcapture
-    assign j_gid = gate.id | json
     if open != blank
-      assign gw_access = gw_access | append: j_gid | append: ':true,'
       continue
     endif
-    assign gw_access = gw_access | append: j_gid | append: ':false,'
     if applies == '1'
       assign gw_blocked = gw_blocked | append: j_gid | append: ','
     endif
@@ -123,7 +118,7 @@
     assign gw_url = dg.url
 
     # Prompts the visitor can act on. Only uids, types and confirm text: never passcodes or IP ranges.
-    assign actionable = 'passcode,confirm,ip,newsletter,klaviyo_member' | split: ','
+    assign actionable = 'passcode,confirm,ip' | split: ','
     for rule in dg.rules
       for c in rule.c
         if c.i or c.id == blank
@@ -196,7 +191,6 @@
 {%- if cfg != blank -%}
   <script>
     window.Gatewise = {
-      access: { {{- gw_access | remove_last: ',' -}} },
       blocked: [{{ gw_blocked | remove_last: ',' }}],
       denied: {{ gw_denied | json }},
       mode: {{ gw_mode | json }},
@@ -219,10 +213,7 @@
         passcodeButton: {{ tm.passcodeButton | default: cfg.msg.passcodeButton | json }},
         passcodeError: {{ tm.passcodeError | default: cfg.msg.passcodeError | json }},
         confirm: {{ tm.confirm | default: cfg.msg.confirm | json }},
-        confirmButton: {{ tm.confirmButton | default: cfg.msg.confirmButton | json }},
-        newsletter: {{ tm.newsletter | default: cfg.msg.newsletter | json }},
-        newsletterButton: {{ tm.newsletterButton | default: cfg.msg.newsletterButton | json }},
-        newsletterError: {{ tm.newsletterError | default: cfg.msg.newsletterError | json }}
+        confirmButton: {{ tm.confirmButton | default: cfg.msg.confirmButton | json }}
       }
     };
   </script>

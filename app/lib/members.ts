@@ -4,7 +4,7 @@
  * app/routes/customer.access.tsx loads the customer and the compiled config.
  *
  * Only access the customer holds by who they are counts (tags, email, company,
- * order history, purchases), so a gate anyone can open with "Always permit" or
+ * order history), so a gate anyone can open with "Always permit" or
  * a passcode isn't listed as a members area.
  */
 import type { StorefrontConfig } from "./compile";
@@ -15,7 +15,6 @@ export interface MemberCustomer {
   email: string;
   tags: string[];
   orders: number;
-  purchased: string[];
   /** Companies the customer is a B2B contact for. */
   companies: { id: string; name: string }[];
 }
@@ -27,7 +26,7 @@ export interface MemberArea {
 
 type GateMeta = { id: string; name: string; resourceType: string; resources: GateResource[] };
 
-const MEMBER_CONDITIONS: ConditionType[] = ["tag", "email_in", "email_contains", "b2b", "order_count", "purchased"];
+const MEMBER_CONDITIONS: ConditionType[] = ["tag", "email_in", "email_contains", "b2b", "order_count"];
 
 const PATHS: Record<string, string> = {
   product: "/products/",
@@ -54,7 +53,6 @@ export function memberAreas(
     email: customer.email.toLowerCase(),
     tags: customer.tags,
     orders: customer.orders,
-    purchased: customer.purchased,
     country: "",
     company: "",
     market: "",
@@ -64,7 +62,6 @@ export function memberAreas(
     cartVariants: [],
     ...clock,
     unlockedRemote: false,
-    customLiquid: false,
   };
   // A company matches by id or name; try each so either form in the condition works.
   const companyKeys = customer.companies.flatMap((c) => [c.id, c.name]);

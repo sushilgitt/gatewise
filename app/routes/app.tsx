@@ -23,12 +23,6 @@ export default function App() {
         <s-link href="/app/lists">Input lists</s-link>
         <s-link href="/app/analytics">Analytics</s-link>
         <s-link href="/app/unlocks">Unlock log</s-link>
-        <s-link href="/app/payments">Payment rules</s-link>
-        <s-link href="/app/approvals">Customer approval</s-link>
-        <s-link href="/app/import">Import customers</s-link>
-        <s-link href="/app/integrations">Integrations</s-link>
-        <s-link href="/app/secure">Secure mode</s-link>
-        <s-link href="/app/developers">Developers</s-link>
         <s-link href="/app/debug">Access debugger</s-link>
         <s-link href="/app/settings">Settings</s-link>
         <s-link href="/app/plans">Plans</s-link>

@@ -143,38 +143,6 @@
     return wrap;
   }
 
-  function newsletterForm(cond) {
-    var form = el("form", { "class": "gatewise-form", style: "display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin:1rem 0" });
-    var input = el("input", {
-      type: "email",
-      autocomplete: "email",
-      required: "",
-      "aria-label": gw.t.newsletter,
-      "class": "field__input",
-      style: "max-width:16rem;padding:.6rem"
-    });
-    var button = el("button", { type: "submit", "class": "button button--primary btn" }, gw.t.newsletterButton);
-    var error = el("p", { role: "alert", style: "width:100%;margin:.5rem 0 0;color:#b00020" });
-    form.appendChild(input);
-    form.appendChild(button);
-    form.appendChild(error);
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
-      button.disabled = true;
-      error.textContent = "";
-      proxy("/subscribe", { uid: cond.id, email: input.value })
-        .then(function (res) {
-          if (!res.ok) throw new Error(res.error);
-          return saveTokens([res.token]).then(afterUnlock());
-        })
-        .catch(function () {
-          error.textContent = gw.t.newsletterError;
-          button.disabled = false;
-        });
-    });
-    return form;
-  }
-
   function renderDenied() {
     var remote = gw.remote || [];
     var has = function (t) { return remote.some(function (c) { return c.t === t; }); };
@@ -183,7 +151,6 @@
     var message = gw.message;
     if (!message) {
       if (has("passcode")) message = gw.t.passcode;
-      else if (has("newsletter")) message = gw.t.newsletter;
       else if (guestLogin) message = gw.t.login;
       else if (has("confirm")) message = remote.some(function (c) { return c.t === "confirm" && c.p; }) ? "" : gw.t.confirm;
       else message = gw.t.denied;
@@ -199,7 +166,6 @@
     remote.forEach(function (c) {
       if (c.t === "passcode") box.appendChild(passcodeForm(c));
       if (c.t === "confirm") box.appendChild(confirmButton(c));
-      if (c.t === "newsletter") box.appendChild(newsletterForm(c));
     });
     if (guestLogin) {
       box.appendChild(
@@ -249,45 +215,10 @@
     return true;
   }
 
-  // Klaviyo membership: the server looks up the signed-in customer's email, once per session.
-  function checkMember() {
-    if (!gw.signedIn) return false;
-    var ids = (gw.remote || []).filter(function (c) { return c.t === "klaviyo_member"; }).map(function (c) { return c.id; });
-    if (!ids.length) return false;
-    var flag = "gatewise-member:" + ids.join(",");
-    try {
-      if (sessionStorage.getItem(flag)) return false;
-      sessionStorage.setItem(flag, "1");
-    } catch (e) {
-      // Storage blocked: check on every page view instead.
-    }
-    proxy("/member", { uids: ids })
-      .then(function (res) {
-        if (res.ok && res.tokens && res.tokens.length) return saveTokens(res.tokens).then(afterUnlock());
-      })
-      .catch(function () {});
-    return true;
-  }
-
-  // Conditions the visitor acts on (as opposed to ip / klaviyo_member, checked automatically).
+  // Conditions the visitor acts on (as opposed to ip, checked automatically).
   function hasPrompts() {
-    return (gw.remote || []).some(function (c) { return c.t !== "ip" && c.t !== "klaviyo_member"; });
+    return (gw.remote || []).some(function (c) { return c.t !== "ip"; });
   }
-
-  // --- Public JS API ----------------------------------------------------------
-
-  // window.Gatewise.accessGranted(gateId): does this visitor pass the gate?
-  // Unknown or disabled gates count as granted, like the Liquid gatewise-access snippet.
-  gw.accessGranted = function (gateId) {
-    var access = gw.access || {};
-    return Object.prototype.hasOwnProperty.call(access, gateId) ? access[gateId] === true : true;
-  };
-  // window.Gatewise.onReady(callback): runs once the script has applied this page's gates.
-  var ready = false;
-  gw.onReady = function (callback) {
-    if (ready) callback(gw);
-    else document.addEventListener("gatewise:ready", function () { callback(gw); }, { once: true });
-  };
 
   // --- Gated variants -------------------------------------------------------
 
@@ -344,12 +275,10 @@
     guardVariants();
     if (gw.mode === "commerce" && !gw.denied) {
       checkIp();
-      checkMember();
       renderDenied();
     }
     if (gw.denied) {
       var checking = checkIp();
-      checking = checkMember() || checking;
       if (gw.action === "redirect" && gw.redirectUrl && !checking && !hasPrompts()) {
         location.replace(gw.redirectUrl);
         return;
@@ -366,8 +295,6 @@
         }
       }).observe(document.body, { childList: true, subtree: true });
     }
-    ready = true;
-    document.dispatchEvent(new CustomEvent("gatewise:ready", { detail: gw }));
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run);

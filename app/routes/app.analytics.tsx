@@ -65,8 +65,7 @@ export default function Analytics() {
           </s-grid>
           <s-paragraph color="subdued">
             A denied visit is one browsing session that reached a gated page without access, counted
-            once per gate. Unlocks are passcodes, secret links, prompts, IP, newsletter and membership
-            checks that let a visitor in. Days are in UTC.
+            once per gate. Unlocks are passcodes, secret links, prompts and IP checks that let a visitor in. Days are in UTC.
           </s-paragraph>
         </s-stack>
       </s-section>

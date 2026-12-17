@@ -66,7 +66,6 @@ type Body = {
   subtotal?: string;
   at?: string;
   unlockedRemote?: boolean;
-  customLiquid?: boolean;
   template?: PageContext["template"];
   resourceId?: string;
 };
@@ -75,7 +74,6 @@ type CustomerData = {
   email: string;
   tags: string[];
   numberOfOrders: string;
-  purchased: { jsonValue: unknown } | null;
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -92,7 +90,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const [gates, lists] = await Promise.all([listGates(shop.id), loadListEntries(shop.id)]);
   const { storefront } = compile(gates, getSettings(shop.settings), { lists, timeZone });
 
-  // A real customer: their tags, order count and purchase history, as the storefront sees them.
+  // A real customer: their tags and order count, as the storefront sees them.
   let customer: (CustomerData & { found: boolean }) | null = null;
   let notice: string | null = null;
   const lookup = String(b.customerEmail ?? "").trim();
@@ -107,7 +105,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
               defaultEmailAddress { emailAddress }
               tags
               numberOfOrders
-              purchased: metafield(namespace: "$app:gatewise", key: "purchased") { jsonValue }
             }
           }
         }`,
@@ -120,7 +117,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
             email: node.defaultEmailAddress?.emailAddress ?? lookup,
             tags: node.tags,
             numberOfOrders: node.numberOfOrders,
-            purchased: node.purchased,
           }
         : null;
       if (!node) notice = `No customer found with ${lookup}.`;
@@ -168,14 +164,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       .replace(" ", "T");
   const now = at ? (localToEpoch(at, timeZone) ?? Math.floor(Date.now() / 1000)) : Math.floor(Date.now() / 1000);
   const day = new Date(`${local.slice(0, 10)}T12:00:00Z`).getUTCDay();
-  const purchased = customer?.purchased?.jsonValue;
 
   const visitor: Visitor = {
     signedIn: Boolean(customer) || Boolean(b.signedIn),
     email: customer?.email ?? String(b.email ?? ""),
     tags: customer?.tags ?? splitList(String(b.tags ?? "")),
     orders: customer ? Number(customer.numberOfOrders) || 0 : Number(b.orders) || 0,
-    purchased: Array.isArray(purchased) ? purchased.map(String) : [],
     country: String(b.country ?? ""),
     company: String(b.company ?? ""),
     market: String(b.market ?? ""),
@@ -187,7 +181,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     weekday: ((day + 6) % 7) + 1,
     hhmm: Number(local.slice(11, 16).replace(":", "")),
     unlockedRemote: Boolean(b.unlockedRemote),
-    customLiquid: Boolean(b.customLiquid),
   };
 
   const names = Object.fromEntries(gates.map((g) => [g.id, g.name]));
@@ -226,7 +219,6 @@ export default function Debugger() {
     subtotal: "0",
     at: "",
     unlockedRemote: false,
-    customLiquid: false,
     template: "product" as PageContext["template"],
     resourceId: "",
     resourceTitle: "",
@@ -272,7 +264,7 @@ export default function Debugger() {
           <s-email-field
             label="Look up a real customer by email (optional)"
             value={v.customerEmail}
-            details="Uses their tags, order count and purchase history. Leave empty to describe a visitor below."
+            details="Uses their tags and order count. Leave empty to describe a visitor below."
             onInput={(e) => set("customerEmail", e.currentTarget.value)}
           />
           {!v.customerEmail && (
@@ -333,14 +325,9 @@ export default function Debugger() {
             onInput={(e) => set("at", e.currentTarget.value)}
           />
           <s-checkbox
-            label="Has unlocked passcodes, secret links, prompts, newsletters and IP or membership checks"
+            label="Has unlocked passcodes, secret links, prompts and IP checks"
             checked={v.unlockedRemote}
             onChange={(e) => set("unlockedRemote", e.currentTarget.checked)}
-          />
-          <s-checkbox
-            label="Custom Liquid conditions pass"
-            checked={v.customLiquid}
-            onChange={(e) => set("customLiquid", e.currentTarget.checked)}
           />
         </s-stack>
       </s-section>

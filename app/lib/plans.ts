@@ -3,10 +3,10 @@
  * Partner Dashboard under Shopify App Pricing; plan names there must match
  * `name` here (billing.server.ts maps the active subscription by name).
  */
-import { conditionMeta, type ConditionType, type ResourceType } from "./gates";
+import { conditionMeta, type ConditionType } from "./gates";
 
 export type PlanHandle = "free" | "basic" | "pro";
-export type Feature = "lists" | "payments" | "approval" | "integrations" | "api" | "secure" | "import";
+export type Feature = "lists";
 
 export interface Plan {
   handle: PlanHandle;
@@ -15,14 +15,12 @@ export interface Plan {
   price: string;
   /** null = unlimited. */
   maxGates: number | null;
-  conditions: "customer" | "standard" | "all";
+  conditions: "customer" | "all";
   features: Feature[];
   highlights: string[];
 }
 
 const CUSTOMER_CONDITIONS: ConditionType[] = ["signed_in", "tag", "email_in", "email_contains", "always"];
-const PRO_CONDITIONS: ConditionType[] = ["newsletter", "klaviyo_member", "liquid"];
-const PRO_RESOURCES: ResourceType[] = ["liquid"];
 
 export const PLANS: Plan[] = [
   {
@@ -39,13 +37,12 @@ export const PLANS: Plan[] = [
     name: "Basic",
     price: "$9.99/month",
     maxGates: 10,
-    conditions: "standard",
-    features: ["lists", "payments", "approval", "import"],
+    conditions: "all",
+    features: ["lists"],
     highlights: [
       "10 gates",
       "Passcodes, secret links, location, cart, order history and time conditions",
-      "Wholesale price hiding, input lists, payment rules, customer approval",
-      "B2B company conditions and bulk customer import",
+      "Wholesale price hiding, input lists and B2B company conditions",
     ],
   },
   {
@@ -54,24 +51,13 @@ export const PLANS: Plan[] = [
     price: "$24.99/month",
     maxGates: null,
     conditions: "all",
-    features: ["lists", "payments", "approval", "import", "integrations", "api", "secure"],
-    highlights: [
-      "Unlimited gates",
-      "Secure mode: gated content never reaches the browser",
-      "Klaviyo and Mailchimp conditions, custom Liquid",
-      "REST and JavaScript APIs",
-    ],
+    features: ["lists"],
+    highlights: ["Unlimited gates", "Everything in Basic"],
   },
 ];
 
 export const FEATURE_LABELS: Record<Feature, string> = {
   lists: "Input lists",
-  payments: "Payment rules",
-  approval: "Customer approval",
-  integrations: "Integrations",
-  api: "The REST API",
-  secure: "Secure mode",
-  import: "Customer import",
 };
 
 export function planFor(handle: string | null | undefined): Plan {
@@ -86,12 +72,7 @@ export function planFromSubscriptionName(name: string | null | undefined): Plan 
 
 export function allowsCondition(plan: Plan, type: ConditionType) {
   if (plan.conditions === "all") return true;
-  if (plan.conditions === "customer") return CUSTOMER_CONDITIONS.includes(type);
-  return !PRO_CONDITIONS.includes(type);
-}
-
-export function allowsResource(plan: Plan, type: ResourceType) {
-  return plan.conditions === "all" || !PRO_RESOURCES.includes(type);
+  return CUSTOMER_CONDITIONS.includes(type);
 }
 
 export function allowsFeature(plan: Plan, feature: Feature) {
@@ -119,9 +100,6 @@ export function planProblems(
     problems.push(
       `The ${plan.name} plan includes ${plan.maxGates} gate${plan.maxGates === 1 ? "" : "s"}. Upgrade to add more.`,
     );
-  }
-  if (!allowsResource(plan, gate.resourceType as ResourceType)) {
-    problems.push(`Custom Liquid gates need the ${planNeededFor((p) => allowsResource(p, "liquid")).name} plan.`);
   }
   const blocked = new Set<ConditionType>();
   for (const rule of gate.rules) {

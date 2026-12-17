@@ -41,11 +41,11 @@ describe("plans", () => {
     expect(planProblems(pro, gate(["tag"]), 500, true)).toEqual([]);
   });
 
-  test("conditions and custom Liquid gates need the right plan", () => {
+  test("Free allows customer conditions only; paid plans allow every condition", () => {
     expect(planProblems(free, gate(["passcode"]), 0, true)[0]).toMatch(/needs the Basic plan/);
-    expect(planProblems(basic, gate(["newsletter", "liquid"]), 0, true)).toHaveLength(2);
-    expect(planProblems(basic, gate(["always"], "liquid"), 0, true)[0]).toMatch(/Custom Liquid gates need the Pro plan/);
-    expect(planProblems(pro, gate(["newsletter", "liquid"], "liquid"), 0, true)).toEqual([]);
+    expect(planProblems(free, gate(["tag", "email_in"]), 0, true)).toEqual([]);
+    expect(planProblems(basic, gate(["passcode", "ip", "cart_product"]), 0, true)).toEqual([]);
+    expect(planProblems(pro, gate(["passcode", "order_count"]), 0, true)).toEqual([]);
   });
 });
 
@@ -60,8 +60,17 @@ describe("billing", () => {
     expect(old.trialEndsAt).toBeNull();
   });
 
+  test("app handle comes from the Admin API, not a guessed default", async () => {
+    const { appHandle } = await import("./billing.server");
+    const graphql = async () =>
+      new Response(JSON.stringify({ data: { currentAppInstallation: { app: { handle: "gatewise-7x" } } } }));
+    expect(await appHandle(graphql as never)).toBe("gatewise-7x");
+  });
+
   test("plan selection URL uses the store and app handles", () => {
-    expect(planSelectionUrl("demo.myshopify.com")).toBe("https://admin.shopify.com/store/demo/charges/gatewise/pricing_plans");
+    expect(planSelectionUrl("demo.myshopify.com", "gatewise-pro")).toBe(
+      "https://admin.shopify.com/store/demo/charges/gatewise-pro/pricing_plans",
+    );
   });
 });
 
@@ -93,7 +102,6 @@ describe("access debugger", () => {
     email: "a@b.co",
     tags: [],
     orders: 0,
-    purchased: [],
     country: "US",
     company: "",
     market: "",
@@ -105,7 +113,6 @@ describe("access debugger", () => {
     weekday: 1,
     hhmm: 900,
     unlockedRemote: false,
-    customLiquid: false,
     ...over,
   });
   const { storefront } = compile([base], DEFAULT_SETTINGS);

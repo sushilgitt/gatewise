@@ -30,7 +30,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         defaultEmailAddress { emailAddress }
         tags
         numberOfOrders
-        purchased: metafield(namespace: "$app:gatewise", key: "purchased") { jsonValue }
         companyContactProfiles { company { id name } }
       }
     }`,
@@ -42,7 +41,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const timeZone = data.shop.ianaTimezone || "UTC";
   const [gates, lists] = await Promise.all([listGates(shop.id), loadListEntries(shop.id)]);
   const { storefront } = compile(gates, getSettings(shop.settings), { lists, timeZone });
-  const purchased = customer.purchased?.jsonValue;
 
   const areas = memberAreas(
     storefront,
@@ -56,7 +54,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       email: customer.defaultEmailAddress?.emailAddress ?? "",
       tags: customer.tags,
       orders: Number(customer.numberOfOrders) || 0,
-      purchased: Array.isArray(purchased) ? purchased.map(String) : [],
       companies: customer.companyContactProfiles.map((p: { company: { id: string; name: string } }) => ({
         id: legacyId(p.company.id),
         name: p.company.name.toLowerCase(),

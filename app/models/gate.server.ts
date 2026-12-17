@@ -30,11 +30,6 @@ export function readParams(raw: unknown): ConditionParams {
       ? { amount: Number(p.amount) }
       : {}),
     ...(p.at ? { at: String(p.at) } : {}),
-    ...(p.liquid ? { liquid: String(p.liquid) } : {}),
-    ...(p.provider === "klaviyo" || p.provider === "mailchimp" ? { provider: p.provider } : {}),
-    ...(p.audience ? { audience: String(p.audience) } : {}),
-    ...(p.audienceKind === "segment" || p.audienceKind === "list" ? { audienceKind: p.audienceKind } : {}),
-    ...(p.audienceName ? { audienceName: String(p.audienceName) } : {}),
     ...(Array.isArray(p.days) && p.days.length
       ? { days: [...new Set(p.days.map(Number))].filter((d) => d >= 1 && d <= 7).sort() }
       : {}),
@@ -85,15 +80,6 @@ function rulesCreate(input: GateInput) {
             titles: c.titles,
             amount: c.amount,
             at: c.at,
-            liquid: c.type === "liquid" ? c.liquid?.trim() : undefined,
-            ...(c.type === "newsletter" || c.type === "klaviyo_member"
-              ? {
-                  provider: c.type === "klaviyo_member" ? "klaviyo" : c.provider,
-                  audience: c.audience,
-                  audienceKind: c.type === "newsletter" ? "list" : c.audienceKind,
-                  audienceName: c.audienceName,
-                }
-              : {}),
             days: c.days,
             from: c.from,
             to: c.to,
@@ -111,8 +97,8 @@ function rulesCreate(input: GateInput) {
 }
 
 function gateData(input: GateInput) {
-  // Store and custom Liquid gates cover pages without picked resources.
-  const isStore = input.resourceType === "store" || input.resourceType === "liquid";
+  // Store gates cover pages without picked resources.
+  const isStore = input.resourceType === "store";
   return {
     name: input.name.trim(),
     resourceType: input.resourceType,
@@ -127,7 +113,6 @@ function gateData(input: GateInput) {
     deniedMessage: input.deniedMessage.trim() || null,
     redirectUrl: input.redirectUrl.trim() || null,
     storeExceptions: (input.resourceType === "store" ? input.storeExceptions : []) as unknown as Prisma.InputJsonValue,
-    liquidCode: input.resourceType === "liquid" ? input.liquidCode.trim() : null,
   };
 }
 
@@ -167,7 +152,6 @@ export function toGateInput(gate: GateWithRules): GateInput {
     deniedMessage: gate.deniedMessage ?? "",
     redirectUrl: gate.redirectUrl ?? "",
     storeExceptions: (gate.storeExceptions ?? []) as string[],
-    liquidCode: gate.liquidCode ?? "",
     rules: gate.rules.map((rule) => ({
       conditions: rule.conditions.map(
         (c): ConditionInput => ({

@@ -2,7 +2,7 @@ import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
 import { authenticate } from "../shopify.server";
-import { planSelectionUrl } from "../lib/billing.server";
+import { appHandle, planSelectionUrl } from "../lib/billing.server";
 
 /*
  * GET /app/plan-selection: sends the merchant to Shopify's hosted plan selection page.
@@ -14,8 +14,9 @@ import { planSelectionUrl } from "../lib/billing.server";
  * answers with a 401 + reauthorize header instead.
  */
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session, redirect } = await authenticate.admin(request);
-  return redirect(planSelectionUrl(session.shop), { target: "_top" });
+  const { admin, session, redirect } = await authenticate.admin(request);
+  const handle = await appHandle(admin.graphql);
+  return redirect(planSelectionUrl(session.shop, handle), { target: "_top" });
 };
 
 export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);

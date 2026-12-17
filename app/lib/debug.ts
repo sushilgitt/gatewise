@@ -14,8 +14,6 @@ export interface Visitor {
   email: string;
   tags: string[];
   orders: number;
-  /** Numeric product ids the customer bought. */
-  purchased: string[];
   country: string;
   /** B2B company the customer buys for: name or numeric id; empty for none. */
   company: string;
@@ -30,10 +28,8 @@ export interface Visitor {
   weekday: number;
   /** HHMM in store time. */
   hhmm: number;
-  /** Pretend passcodes, links, prompts, IP, newsletter and membership conditions were unlocked. */
+  /** Pretend passcodes, links, prompts and IP conditions were unlocked. */
   unlockedRemote: boolean;
-  /** Pretend custom Liquid passes. */
-  customLiquid: boolean;
 }
 
 export interface PageContext {
@@ -105,8 +101,6 @@ export function applies(gate: StorefrontGate, page: PageContext): [boolean, stri
       if (page.template === "blog" && has(page.id)) return [true, "This blog is gated"];
       if (page.template === "article" && has(page.blogId)) return [true, "The post is in a gated blog"];
       return [false, "Not in a gated blog"];
-    case "liquid":
-      return [false, "Custom Liquid gates run in your theme (secure mode); they can't be simulated here"];
     default:
       return [false, `${gate.type} gates aren't simulated`];
   }
@@ -162,10 +156,6 @@ export function evaluate(c: CompiledCondition, v: Visitor): ConditionResult {
       pass = v.signedIn && v.orders >= (c.n ?? 1);
       why = v.signedIn ? `Has ${v.orders}` : "Guests have no orders";
       break;
-    case "purchased":
-      pass = v.signedIn && c.v.some((id) => v.purchased.includes(id));
-      why = pass ? "Bought one of them" : "Hasn't bought any of them";
-      break;
     case "cart_product":
       pass = c.v.some((id) => v.cartProducts.includes(id));
       why = pass ? "One of them is in the cart" : "None of them is in the cart";
@@ -210,9 +200,6 @@ export function evaluate(c: CompiledCondition, v: Visitor): ConditionResult {
       label = `${label}: ${list}`;
       pass = c.v.includes(v.market.toLowerCase());
       why = `Visitor's market is ${v.market || "unknown"}`;
-      break;
-    case "liquid":
-      [pass, why] = [v.customLiquid, "Custom Liquid can't be simulated; using the setting above"];
       break;
     default:
       if (REMOTE_CONDITIONS.includes(c.t as ConditionType)) {

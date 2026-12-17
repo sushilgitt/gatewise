@@ -74,3 +74,17 @@ condition can be inverted.
 - [x] Analytics (denied views per gate)
 - [x] Bulk customer import with tags
 - [x] B2B and customer-account extension (the extension waits in `extensions-pending/` for network access)
+
+## Removed for the first App Store review
+
+These shipped in the phases above and were then cut to keep the review small. Their code, routes,
+extensions, scopes and webhooks are gone; the Prisma tables and columns stay until a migration
+drops them after approval.
+
+- Secure mode and custom Liquid (Phase 4): theme writes, `themes/publish`, the `write_themes` scope.
+- Klaviyo and Mailchimp, newsletter and membership conditions, the Integrations page (Phase 5).
+- REST API, API keys, the storefront JavaScript API and the `/subscribe` and `/member` proxy routes (Phase 5).
+- Customer import (Phase 7).
+- Payment rules and the payment-rules function (Phase 3).
+- Customer registration approval and the `orders/paid` and `customers/create` webhooks (Phase 3).
+- Purchase history and the "Customer has bought a product" condition (Phase 3).

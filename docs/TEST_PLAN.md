@@ -21,12 +21,12 @@ Conventions:
 
 ### 0.1 Deploy the extensions (one time)
 
-The theme embed, checkout function and payment function only exist on the store after
+The theme embed and checkout function only exist on the store after
 `shopify app deploy`. On this Windows machine Smart App Control blocks the function build
 (javy), so deploy from WSL, CI or the VPS.
 
 - [ ] From WSL (or the VPS) in the repo: `npm ci`, then `npm run deploy`, and confirm the release.
-- [ ] **Expected:** the CLI lists three extensions: `gatewise-theme`, `checkout-gate`, `payment-rules`,
+- [ ] **Expected:** the CLI lists two extensions: `gatewise-theme` and `checkout-gate`,
       and a new app version is released.
 
 ### 0.2 Prepare the dev store
@@ -266,10 +266,6 @@ The theme embed, checkout function and payment function only exist on the store 
 ### 3.5 History conditions
 
 - [ ] *Customer has placed at least N orders* = 1. Customer A (placed an order in 1.10) gets in; Customer C doesn't.
-- [ ] *Customer has bought a product* → GW VIP Tee. First run **Settings → Purchase history** import.
-      Customer A gets in afterwards.
-      (Automatic updates for new orders need the `orders/paid` webhook, which is disabled until protected
-      customer data is approved. Until then, re-run the import after test orders.)
 
 ### 3.6 Time conditions
 
@@ -279,73 +275,11 @@ The theme embed, checkout function and payment function only exist on the store 
       past the current time: denied. Overnight window (From 22:00, To 06:00) behaves correctly.
 - [ ] Repeat one date test at checkout. (Only one date and one schedule are checked at checkout: known limitation.)
 
-### 3.7 Payment rules
-
-- [ ] **Payment rules**: hide methods whose name contains `bogus` when the customer has tag `wholesale`.
-- [ ] Customer B at checkout: Bogus Gateway is hidden. Customer C: it shows.
-
-### 3.8 Customer approval
-
-- [ ] **Customer approval → Settings**: turn on **Hold new customer accounts for approval**, keep the default tags.
-- [ ] Because `customers/create` is not subscribed yet, simulate a signup: in Shopify admin add the tag
-      `pending-approval` to Customer C.
-- [ ] **Expected:** C is listed under **Pending customers**. Approve: the tag changes to `approved`.
-      Reject another customer: the tag changes to `rejected`.
-
-### 3.9 SEO hidden
+### 3.7 SEO hidden
 
 - [ ] Turn on **Hide from search engines** on the GW VIP Tee gate and save.
 - [ ] **Expected:** view source of the product shows a `noindex` robots meta, and the product disappears
       from `/sitemap.xml` (may take a few minutes). Turn it off: noindex goes away.
-
----
-
-## Phase 4: Secure mode
-
-Needs Shopify's write_themes exemption.
-
-- [ ] **Secure mode → Preview.** **Expected:** a report of the theme files it would change, or
-      **Waiting for Shopify approval** if the exemption isn't granted. Either is a pass for now.
-- [ ] If granted: **Install**. Guest → gated product → **view page source**. **Expected:** the gated content
-      is not in the HTML at all.
-- [ ] Uninstall. **Expected:** theme files are restored to the originals.
-- [ ] *Custom Liquid* gate and *Custom Liquid passes* condition only work after install.
-
----
-
-## Phase 5: Integrations and developer surface
-
-### 5.1 Klaviyo / Mailchimp (needs an account)
-
-- [ ] **Integrations**: connect with a private API key. **Expected:** your lists load.
-- [ ] Condition *Visitor subscribes to a newsletter* → a list. Guest enters an email: page unlocks and the
-      profile appears in the list.
-- [ ] *Customer is on a Klaviyo list or segment*: a signed-in customer on the list gets in.
-
-### 5.2 REST API
-
-- [ ] **Developers → REST API keys**: create a key named `test` and copy it.
-- [ ] Run (bash):
-
-```bash
-BASE=https://gatewise.77.216.167.172.sslip.io/api/v1
-KEY=gw_live_...
-curl -s -H "Authorization: Bearer $KEY" $BASE/gates
-curl -s -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-  -d '{"name":"API test","resourceType":"store","enabled":false,"rules":[{"conditions":[{"type":"signed_in"}]}]}' \
-  $BASE/gates
-curl -s -H "Authorization: Bearer wrong" $BASE/gates
-```
-
-- [ ] **Expected:** a JSON list of gates; the POST returns the new gate with `syncError: null`, and it
-      appears in **Gates**; the wrong key returns 401. PATCH and DELETE `/gates/<id>` work.
-- [ ] Delete the key in the admin. **Expected:** it now returns 401.
-
-### 5.3 Storefront JavaScript API
-
-- [ ] On a storefront page, browser console: `Gatewise.accessGranted("<gate id>")`
-      (the gate id is shown under the gate name in the editor).
-- [ ] **Expected:** `false` as a guest on a signed-in gate, `true` as a customer.
 
 ---
 
@@ -372,17 +306,6 @@ curl -s -H "Authorization: Bearer wrong" $BASE/gates
 - [ ] **Analytics**: as a guest, open 2 different gated pages. **Expected:** after a refresh, denied views
       show per gate and per day; reopening the same page in the same session doesn't count again.
       The unlocks from Phase 2 show under **Unlocks by method**.
-- [ ] **Import customers**: upload this CSV with "Also add these tags to everyone" = `imported`:
-
-```csv
-email,tags,first_name,last_name
-you+imp1@gmail.com,vip,Imp,One
-you+imp2@gmail.com,"wholesale;vip",Imp,Two
-not-an-email,,,
-```
-
-- [ ] **Expected:** 2 imported, 1 invalid. In Shopify Customers, both have their tags plus `imported`.
-      Re-importing updates them instead of duplicating.
 - [ ] **B2B** (Plus / B2B dev stores only): *Customer buys for a B2B company* with a company name.
       A customer buying for that company gets in.
 
@@ -390,12 +313,12 @@ not-an-email,,,
 
 ## Known limitations (not bugs)
 
-- Without secure mode, gated content is hidden with CSS and is still in the page source. Checkout blocks the purchase.
+- Gated content is hidden with CSS and is still in the page source. Checkout blocks the purchase.
 - Unlock tokens at checkout last to the end of their expiry day (functions can't read the clock).
 - Checkout checks one date and one weekly schedule, up to 100 customer tags, product tags and collections.
-- Domain, market and custom Liquid conditions are checked on the storefront only.
-- Approval and automatic purchase history need protected customer data approval (webhooks commented out in `shopify.app.toml`).
+- Domain and market conditions are checked on the storefront only.
 - The members-access customer account block is in `extensions-pending/` and isn't deployed.
+- Phases 4 and 5 (secure mode, Klaviyo / Mailchimp, the REST and JavaScript APIs, customer import, payment rules, customer approval and purchase history) were removed for the first App Store review.
 
 ## Bug log
 

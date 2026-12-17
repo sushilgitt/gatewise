@@ -56,11 +56,6 @@ export default function Privacy() {
           translations.
         </li>
         <li>Input lists the merchant adds, which can include passcodes and shopper email addresses.</li>
-        <li>
-          Klaviyo or Mailchimp API keys, if the merchant connects those services. They are encrypted at rest with
-          AES-256-GCM.
-        </li>
-        <li>Hashes (SHA-256) of the merchant&apos;s Gatewise REST API keys. We never store the keys themselves.</li>
         <li>The store&apos;s current subscription plan, read from Shopify Billing.</li>
       </ul>
 
@@ -73,8 +68,8 @@ export default function Privacy() {
       <p>We store only the following shopper-related data:</p>
       <ul>
         <li>
-          <strong>Unlock log.</strong> When a shopper unlocks a gate with a passcode, secret link, confirmation prompt,
-          IP address check, newsletter signup or Klaviyo membership check, we record the time, the gate, the unlock
+          <strong>Unlock log.</strong> When a shopper unlocks a gate with a passcode, secret link, confirmation prompt or
+          IP address check, we record the time, the gate, the unlock
           method, the passcode or IP address used (where relevant), and the shopper&apos;s Shopify customer ID if they
           are signed in. The merchant sees this log in the app.
         </li>
@@ -82,26 +77,6 @@ export default function Privacy() {
           <strong>Analytics.</strong> When a visitor reaches a gated page without access, the storefront sends us the
           gate&apos;s ID once per browsing session. We store only a daily count per gate, with no information about the
           visitor.
-        </li>
-        <li>
-          <strong>Customer imports.</strong> If a merchant uploads a CSV of customers, the emails, names and tags in it
-          are kept only while the import runs and are deleted when it finishes. The customers are created in the
-          merchant&apos;s Shopify store.
-        </li>
-        <li>
-          <strong>Newsletter signups.</strong> Emails a shopper enters to subscribe are sent directly to the
-          merchant&apos;s own Klaviyo or Mailchimp account. Gatewise does not keep them.
-        </li>
-      </ul>
-      <p>Gatewise also writes some data into the merchant&apos;s own Shopify store, not to our servers:</p>
-      <ul>
-        <li>
-          The IDs of products a customer has bought, saved in an app-owned metafield on that customer, if the merchant
-          uses purchase-based conditions.
-        </li>
-        <li>
-          Customer tags (for example &quot;pending-approval&quot;, &quot;approved&quot;, &quot;rejected&quot;) if the
-          merchant uses customer registration approval or bulk import.
         </li>
       </ul>
 
@@ -111,7 +86,6 @@ export default function Privacy() {
         <li>Compile the merchant&apos;s gates into Shopify metafields so the storefront and checkout can enforce them.</li>
         <li>Verify passcodes, secret links, prompts and IP addresses, and issue signed unlock tokens.</li>
         <li>Show the merchant their unlock log, analytics and access debugger results.</li>
-        <li>Connect to the merchant&apos;s email marketing account when they ask us to.</li>
         <li>Determine the merchant&apos;s plan and feature limits.</li>
         <li>Provide support and keep the service secure, for example by rate-limiting passcode guesses.</li>
       </ul>
@@ -127,10 +101,6 @@ export default function Privacy() {
           <strong>Hosting:</strong> the app and its database run on a dedicated cloud server operated by a third-party
           hosting provider.
         </li>
-        <li>
-          <strong>Klaviyo and Mailchimp:</strong> only when a merchant connects them. A shopper&apos;s email is sent to
-          the merchant&apos;s account for newsletter signups and membership checks.
-        </li>
       </ul>
       <p>
         We may also disclose information if the law requires it, or to protect the rights, safety or property of
@@ -140,7 +110,7 @@ export default function Privacy() {
       <h2>5. Storage, security and retention</h2>
       <ul>
         <li>Data is stored in a PostgreSQL database on our server and sent only over HTTPS.</li>
-        <li>Third-party API keys are encrypted at rest, and REST API keys are stored only as hashes.</li>
+        <li></li>
         <li>Unlock tokens are signed with a per-store secret (HMAC-SHA256) so shoppers cannot forge them.</li>
         <li>Access to the server is limited to authorized personnel using SSH keys.</li>
         <li>Database backups are kept for 14 days.</li>
@@ -153,7 +123,6 @@ export default function Privacy() {
           Unlock log entries are kept while the app is installed, until the merchant uninstalls or Shopify sends a
           deletion request.
         </li>
-        <li>Customer import data is deleted when the import finishes.</li>
         <li>
           When a merchant uninstalls Gatewise, we delete the store&apos;s access tokens right away. Shopify then sends a
           shop deletion request (normally 48 hours later), and we delete all data we hold for that store. Deleted data

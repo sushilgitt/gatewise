@@ -10,7 +10,6 @@ export const RESOURCE_TYPES = [
   { value: "variant", label: "Product variants" },
   { value: "vendor", label: "Products by vendor" },
   { value: "product_tag", label: "Products by tag" },
-  { value: "liquid", label: "Custom Liquid (secure mode)" },
 ] as const;
 
 export type ResourceType = (typeof RESOURCE_TYPES)[number]["value"];
@@ -21,8 +20,6 @@ export const PICKER_TYPES: ResourceType[] = ["product", "collection", "variant"]
 export const NAMED_TYPES: ResourceType[] = ["vendor", "product_tag"];
 /** Resource types that cover products, so price/add-to-cart protection makes sense. */
 export const PRODUCT_TYPES: ResourceType[] = ["product", "collection", "store", "vendor", "product_tag"];
-/** Resource types that only secure mode can evaluate (merchant Liquid runs in the theme). */
-export const SECURE_ONLY_TYPES: ResourceType[] = ["liquid"];
 /** Resource types that honour Shopify's seo.hidden metafield. */
 export const SEO_TYPES: ResourceType[] = ["product", "collection", "page", "article"];
 
@@ -139,33 +136,10 @@ export const CONDITION_TYPES = [
     help: "Addresses or CIDR ranges, for example 203.0.113.7, 10.0.0.0/8.",
   },
   {
-    value: "newsletter",
-    group: "Marketing",
-    label: "Visitor subscribes to a newsletter",
-    input: "audience",
-    remote: true,
-    help: "Shows an email form; subscribing to the chosen Klaviyo or Mailchimp list unlocks the gate.",
-  },
-  {
-    value: "klaviyo_member",
-    group: "Marketing",
-    label: "Customer is on a Klaviyo list or segment",
-    input: "audience",
-    remote: true,
-    help: "Checked for signed-in customers by email. Unlocks last a day unless you set a duration.",
-  },
-  {
     value: "order_count",
     group: "Customer history",
     label: "Customer has placed at least N orders",
     input: "number",
-  },
-  {
-    value: "purchased",
-    group: "Customer history",
-    label: "Customer has bought a product",
-    input: "products",
-    help: "Passes if they bought any of these. Run \"Sync purchase history\" in Settings once for past orders.",
   },
   {
     value: "cart_product",
@@ -208,14 +182,6 @@ export const CONDITION_TYPES = [
     help: "In your store's timezone. An end time earlier than the start runs overnight.",
   },
   {
-    value: "liquid",
-    group: "Special",
-    label: "Custom Liquid passes",
-    input: "liquid",
-    storefrontOnly: true,
-    help: "Liquid that outputs true when the visitor may enter. Runs only in secure mode; without it the condition never passes. Not checked at checkout.",
-  },
-  {
     value: "always",
     group: "Special",
     label: "Always permit",
@@ -239,13 +205,6 @@ type ConditionMeta = (typeof CONDITION_TYPES)[number] & {
 export function conditionMeta(type: string) {
   return CONDITION_TYPES.find((c) => c.value === type) as ConditionMeta | undefined;
 }
-
-export const PROVIDERS = [
-  { value: "klaviyo", label: "Klaviyo" },
-  { value: "mailchimp", label: "Mailchimp" },
-] as const;
-export type Provider = (typeof PROVIDERS)[number]["value"];
-export type AudienceKind = "list" | "segment";
 
 export const REMOTE_CONDITIONS = CONDITION_TYPES.filter((c) => (c as ConditionMeta).remote).map(
   (c) => c.value as ConditionType,
@@ -295,14 +254,6 @@ export interface ConditionInput {
   amount?: number;
   /** datetime: local "YYYY-MM-DDTHH:MM" in the store's timezone. */
   at?: string;
-  /** newsletter / klaviyo_member: email provider and list (or Klaviyo segment). */
-  provider?: Provider;
-  audience?: string;
-  audienceKind?: AudienceKind;
-  /** Display name of the audience. */
-  audienceName?: string;
-  /** liquid: merchant Liquid that outputs "true" when the condition passes. */
-  liquid?: string;
   /** schedule: ISO weekdays (1 = Monday) and a local "HH:MM" window. */
   days?: number[];
   from?: string;
@@ -328,8 +279,6 @@ export interface GateInput {
   deniedMessage: string;
   redirectUrl: string;
   storeExceptions: string[];
-  /** resourceType = liquid: Liquid that outputs "true" on pages the gate covers. */
-  liquidCode: string;
   rules: RuleInput[];
 }
 
@@ -388,7 +337,6 @@ export function emptyGate(): GateInput {
     deniedMessage: "",
     redirectUrl: "",
     storeExceptions: [],
-    liquidCode: "",
     rules: [{ conditions: [newCondition("signed_in")] }],
   };
 }
@@ -409,37 +357,12 @@ export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export const MAX_LIQUID = 5000;
-
-/**
- * Merchant Liquid is pasted into a `case` branch of a theme snippet, so it must
- * not close that structure or open blocks that swallow the rest of the file.
- */
-export function liquidProblem(code: string): string | null {
-  if (!code.trim()) return "enter some Liquid";
-  if (code.length > MAX_LIQUID) return `keep it under ${MAX_LIQUID} characters`;
-  // Tags start after "{%" (or "{%-"), or on their own line inside {% liquid %}.
-  const BLOCKED_TAG =
-    /(\{%-?|^|\n)\s*(case|endcase|schema|endschema|raw|endraw|comment|endcomment|doc|enddoc|javascript|endjavascript|stylesheet|endstylesheet)\b/;
-  if (BLOCKED_TAG.test(code)) {
-    return "case, schema, raw, comment, doc, javascript and stylesheet tags aren't allowed";
-  }
-  const opens = (code.match(/\{%/g) ?? []).length;
-  const closes = (code.match(/%\}/g) ?? []).length;
-  if (opens !== closes) return "every {% needs a matching %}";
-  return null;
-}
-
 /** Human-readable problems with a gate; empty when it can be saved. */
 export function validateGate(gate: GateInput): string[] {
   const errors: string[] = [];
   if (!gate.name.trim()) errors.push("Give the gate a name.");
   if (!RESOURCE_TYPES.some((r) => r.value === gate.resourceType)) {
     errors.push("Choose what the gate protects.");
-  } else if (gate.resourceType === "liquid") {
-    const problem = liquidProblem(gate.liquidCode);
-    if (problem) errors.push(`Custom Liquid: ${problem}.`);
-    if (gate.protect !== "page") errors.push("Custom Liquid gates protect whole pages.");
   } else if (gate.resourceType !== "store" && gate.resources.length === 0) {
     errors.push("Pick at least one item to protect.");
   }
@@ -476,14 +399,6 @@ export function validateGate(gate: GateInput): string[] {
         c.values.some((v) => parsePasscode(v).redirect && !isSafeRedirect(parsePasscode(v).redirect!))
       ) {
         errors.push(`${where(i)}: passcode redirects must start with / or https://.`);
-      } else if (meta.input === "audience" && !c.audience) {
-        errors.push(`${where(i)}: choose a list.`);
-      } else if (c.type === "newsletter" && (!c.provider || c.audienceKind === "segment")) {
-        errors.push(`${where(i)}: newsletters subscribe to a Klaviyo or Mailchimp list.`);
-      } else if (c.type === "klaviyo_member" && c.provider && c.provider !== "klaviyo") {
-        errors.push(`${where(i)}: membership is checked in Klaviyo only.`);
-      } else if (meta.input === "liquid" && liquidProblem(c.liquid ?? "")) {
-        errors.push(`${where(i)}: ${liquidProblem(c.liquid ?? "")}.`);
       } else if (c.type === "secret_link" && !c.code) {
         errors.push(`${where(i)}: the secret link is missing its code.`);
       } else if (c.minutes !== undefined && !(Number.isInteger(c.minutes) && c.minutes >= 0)) {

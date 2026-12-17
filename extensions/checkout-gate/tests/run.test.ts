@@ -12,7 +12,6 @@ type Customer = {
   email: string;
   tags?: string[];
   orders?: number;
-  purchased?: string[];
   company?: { id: string; name: string };
 } | null;
 
@@ -41,7 +40,6 @@ function input(config: Config | null, customer: Customer, lines: Line[], extra: 
             customer: {
               email: customer.email,
               numberOfOrders: customer.orders ?? 0,
-              purchased: customer.purchased ? { jsonValue: customer.purchased } : null,
               hasTags: (customer.tags ?? []).map((tag) => ({ tag, hasTag: true })),
             },
           }
@@ -256,14 +254,11 @@ describe("phase 3: commerce gates and conditions", () => {
     expect(run(cfg(gate({})), null, lines)).toHaveLength(1);
   });
 
-  test("order count and purchase history need a signed-in customer", () => {
+  test("order count needs a signed-in customer", () => {
     const orders = gate({ rules: [{ c: [{ t: "order_count", v: [], n: 2, i: false }] }] });
     expect(run(cfg(orders), { ...buyer, orders: 2 }, [{ product: P1 }])).toEqual([]);
     expect(run(cfg(orders), { ...buyer, orders: 1 }, [{ product: P1 }])).toHaveLength(1);
-    const bought = gate({ rules: [{ c: [{ t: "purchased", v: ["555"], i: false }] }] });
-    expect(run(cfg(bought), { ...buyer, purchased: ["555"] }, [{ product: P1 }])).toEqual([]);
-    expect(run(cfg(bought), buyer, [{ product: P1 }])).toHaveLength(1);
-    expect(run(cfg(bought), null, [{ product: P1 }])).toHaveLength(1);
+    expect(run(cfg(orders), null, [{ product: P1 }])).toHaveLength(1);
   });
 
   test("cart conditions use numeric ids and the store-currency subtotal", () => {

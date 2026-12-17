@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { parseBeacon, parseRange, rangeStart, summarize } from "./analytics";
-import { parseCsv, parseCustomerCsv } from "./import";
 import { memberAreas } from "./members";
 import { storeClock } from "./time";
 import { compile, type CompilableGate } from "./compile";
@@ -59,38 +58,6 @@ describe("analytics", () => {
   });
 });
 
-describe("customer import", () => {
-  test("parses quoted CSV with BOM and CRLF", () => {
-    expect(parseCsv('\uFEFFa,"b, c","say ""hi"""\r\n1,2,3\r\n')).toEqual([
-      ["a", "b, c", 'say "hi"'],
-      ["1", "2", "3"],
-    ]);
-  });
-
-  test("reads Shopify's customer export columns and merges tags", () => {
-    const csv = [
-      "First Name,Last Name,Email,Tags",
-      'Ann,Lee,ANN@x.co,"vip, Wholesale"',
-      "Bob,,bob@x.co,",
-      ",,not-an-email,",
-      "Ann,Lee,ann@x.co,dupe",
-    ].join("\n");
-    const r = parseCustomerCsv(csv, ["wholesale", "imported"]);
-    expect(r.error).toBeNull();
-    expect(r.rows).toEqual([
-      { email: "ann@x.co", tags: ["vip", "Wholesale", "imported"], firstName: "Ann", lastName: "Lee" },
-      { email: "bob@x.co", tags: ["wholesale", "imported"], firstName: "Bob" },
-    ]);
-    expect(r.invalid).toEqual(["not-an-email"]);
-    expect(r.duplicates).toBe(1);
-  });
-
-  test("needs an email header", () => {
-    expect(parseCustomerCsv("name\nAnn").error).toMatch(/email column/);
-    expect(parseCustomerCsv("email\n").error).toMatch(/no customer rows/);
-  });
-});
-
 describe("store clock", () => {
   test("uses the store's wall clock", () => {
     // 2026-12-04 is a Friday; 02:30 UTC is still Thursday 21:30 in New York.
@@ -102,8 +69,8 @@ describe("store clock", () => {
 
 describe("B2B condition", () => {
   const visitor = (company: string): Visitor => ({
-    signedIn: true, email: "a@b.co", tags: [], orders: 0, purchased: [], country: "", company, market: "", host: "",
-    subtotalCents: 0, cartProducts: [], cartVariants: [], now: 0, weekday: 1, hhmm: 0, unlockedRemote: false, customLiquid: false,
+    signedIn: true, email: "a@b.co", tags: [], orders: 0, country: "", company, market: "", host: "",
+    subtotalCents: 0, cartProducts: [], cartVariants: [], now: 0, weekday: 1, hhmm: 0, unlockedRemote: false,
   });
 
   test("any company or listed ones; empty list is valid", () => {
@@ -144,7 +111,7 @@ describe("members access", () => {
   const clock = { now: 0, weekday: 1, hhmm: 0 };
 
   test("lists only gates the customer passes by who they are", () => {
-    const areas = memberAreas(storefront, meta, { email: "a@b.co", tags: ["vip"], orders: 0, purchased: [], companies: [] }, clock);
+    const areas = memberAreas(storefront, meta, { email: "a@b.co", tags: ["vip"], orders: 0, companies: [] }, clock);
     expect(areas).toEqual([{ name: "vip", items: [{ title: "vip items", url: "/collections/vip-items" }] }]);
   });
 
@@ -152,7 +119,7 @@ describe("members access", () => {
     const areas = memberAreas(
       storefront,
       meta,
-      { email: "a@b.co", tags: [], orders: 0, purchased: [], companies: [{ id: "7", name: "acme" }] },
+      { email: "a@b.co", tags: [], orders: 0, companies: [{ id: "7", name: "acme" }] },
       clock,
     );
     expect(areas.map((a) => a.items[0].url)).toEqual(["/pages/b2b-items"]);

@@ -18,11 +18,34 @@ export function billingEnabled() {
   return process.env.BILLING_ENABLED === "true";
 }
 
+let cachedAppHandle: string | null = null;
+
+/**
+ * The app's handle, from the Admin API (App.handle). The plan selection URL needs
+ * it, and a hand-set value that doesn't match the Partner Dashboard sends merchants
+ * to a dead page. APP_HANDLE is only a fallback if the lookup fails.
+ */
+export async function appHandle(graphql: GraphQL): Promise<string> {
+  if (cachedAppHandle) return cachedAppHandle;
+  try {
+    const data = await gql(
+      graphql,
+      `#graphql
+      query GatewiseAppHandle { currentAppInstallation { app { handle } } }`,
+    );
+    const handle = data.currentAppInstallation.app.handle as string | null;
+    if (handle) cachedAppHandle = handle;
+    return handle || process.env.APP_HANDLE || "gatewise";
+  } catch (e) {
+    console.error("App handle lookup failed:", e);
+    return process.env.APP_HANDLE || "gatewise";
+  }
+}
+
 /** Shopify's hosted plan selection page for this app. */
-export function planSelectionUrl(shopDomain: string) {
+export function planSelectionUrl(shopDomain: string, handle: string) {
   const store = shopDomain.replace(".myshopify.com", "");
-  const app = process.env.APP_HANDLE || "gatewise";
-  return `https://admin.shopify.com/store/${store}/charges/${app}/pricing_plans`;
+  return `https://admin.shopify.com/store/${store}/charges/${handle}/pricing_plans`;
 }
 
 type Subscription = { name: string; status: string; trialDays: number; createdAt: string };

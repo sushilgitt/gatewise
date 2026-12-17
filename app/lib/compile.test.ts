@@ -156,6 +156,52 @@ describe("phase 2: remote conditions, lists and tokens", () => {
   });
 });
 
+describe("removed features fail closed", () => {
+  test("a rule with a removed condition can't open; other rules still work", () => {
+    const gate: CompilableGate = {
+      ...base,
+      rules: [
+        { conditions: [{ type: "newsletter", params: { uid: "n1" }, inverted: false }] },
+        { conditions: [{ type: "tag", params: { uid: "u1", values: ["vip"] }, inverted: false }] },
+      ],
+    };
+    const { storefront, checkout, warnings } = compile([gate], DEFAULT_SETTINGS);
+    expect(storefront.gates[0].rules).toEqual([{ c: [{ t: "tag", v: ["vip"], i: false }] }]);
+    expect(checkout.gates[0].rules).toEqual([{ c: [{ t: "tag", v: ["vip"], i: false }] }]);
+    expect(warnings.join(" ")).toMatch(/features that have been removed/);
+  });
+
+  test("a gate whose only rule is removed stays closed at checkout", () => {
+    const gate: CompilableGate = {
+      ...base,
+      rules: [{ conditions: [{ type: "klaviyo_member", params: { uid: "k1" }, inverted: false }] }],
+    };
+    const { checkout } = compile([gate], DEFAULT_SETTINGS);
+    expect(checkout.gates[0].rules).toEqual([]);
+    const errors = cartValidationsGenerateRun({
+      validation: { config: { jsonValue: checkout } },
+      presentmentCurrencyRate: "1.0",
+      shop: { localTime: { date: "2026-12-03", d0: false, w0: false } },
+      localization: { country: { isoCode: "US" } },
+      cart: {
+        tokens: null,
+        cost: { subtotalAmount: { amount: "10.0" } },
+        buyerIdentity: { purchasingCompany: null, customer: { email: "a@b.co", numberOfOrders: 0, purchased: null, hasTags: [] } },
+        lines: [{ merchandise: { __typename: "ProductVariant", id: "gid://shopify/ProductVariant/1", product: { id: "gid://shopify/Product/42", title: "Gold", vendor: "", productTags: [], inCollections: [] } } }],
+      },
+    } as never).operations[0].validationAdd?.errors ?? [];
+    expect(errors).toHaveLength(1);
+  });
+
+  test("gates on the removed custom Liquid resource are left out", () => {
+    const gate: CompilableGate = { ...base, resourceType: "liquid", resources: [] };
+    const { storefront, checkout, warnings } = compile([gate], DEFAULT_SETTINGS);
+    expect(storefront.gates).toEqual([]);
+    expect(checkout.gates).toEqual([]);
+    expect(warnings.length).toBeGreaterThan(0);
+  });
+});
+
 describe("phase 3: commerce compile", () => {
   const cond = (type: string, params: object, inverted = false) => ({ type, params, inverted });
   const withRule = (over: Partial<CompilableGate>, ...conditions: ReturnType<typeof cond>[]): CompilableGate => ({
@@ -193,13 +239,13 @@ describe("phase 3: commerce compile", () => {
     const gate = withRule(
       {},
       cond("order_count", { amount: 3 }),
-      cond("purchased", { values: ["gid://shopify/Product/5"] }),
+      cond("cart_product", { values: ["gid://shopify/Product/5"] }),
       cond("cart_subtotal", { amount: 49.99 }),
     );
     const { storefront, checkout } = compile([gate], DEFAULT_SETTINGS);
     expect(storefront.gates[0].rules[0].c).toEqual([
       { t: "order_count", v: [], i: false, n: 3 },
-      { t: "purchased", v: ["5"], i: false },
+      { t: "cart_product", v: ["5"], i: false },
       { t: "cart_subtotal", v: [], i: false, n: 4999 },
     ]);
     expect(checkout.gates[0].rules[0].c[2]).toEqual({ t: "cart_subtotal", v: [], i: false, n: 49.99 });
@@ -228,29 +274,5 @@ describe("phase 3: commerce compile", () => {
     const { checkout, warnings } = compile([gate], DEFAULT_SETTINGS);
     expect(checkout.gates[0].rules[0].c[1].s).toBeUndefined();
     expect(warnings[0]).toMatch(/Checkout checks up to 1 date/);
-  });
-});
-
-describe("purchase history helpers", () => {
-  test("merge keeps order, dedupes and reports changes", async () => {
-    const { mergePurchases, purchasesFromJsonl } = await import("./customers.server");
-    expect(mergePurchases(["1", "2"], ["gid://shopify/Product/2"])).toEqual({ merged: ["1", "2"], changed: false });
-    expect(mergePurchases(null, ["gid://shopify/Product/3"])).toEqual({ merged: ["3"], changed: true });
-    const jsonl = [
-      { id: "gid://shopify/Order/1", customer: { id: "gid://shopify/Customer/7" } },
-      { product: { id: "gid://shopify/Product/10" }, __parentId: "gid://shopify/Order/1" },
-      { id: "gid://shopify/Order/2", customer: null },
-      { product: { id: "gid://shopify/Product/11" }, __parentId: "gid://shopify/Order/2" },
-    ]
-      .map((r) => JSON.stringify(r))
-      .join("\n");
-    expect([...purchasesFromJsonl(jsonl)].map(([c, ids]) => [c, [...ids]])).toEqual([["gid://shopify/Customer/7", ["10"]]]);
-  });
-
-  test("bulk access denial becomes a neutral merchant message", async () => {
-    const { explainBackfillError, BACKFILL_UNAVAILABLE } = await import("./customers.server");
-    const denied = '[{"message":"Access denied for bulkOperationRunQuery field."}]';
-    expect(explainBackfillError(denied)).toBe(BACKFILL_UNAVAILABLE);
-    expect(explainBackfillError("Shopify is down")).toBe("Shopify is down");
   });
 });

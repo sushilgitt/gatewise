@@ -8,7 +8,6 @@ import { authenticate } from "../shopify.server";
 import { ensureShop } from "../models/shop.server";
 import { createGate, deleteGate, getGate, toGateInput, updateGate } from "../models/gate.server";
 import { listInputLists } from "../models/inputList.server";
-import { allAudiences, type Audience } from "../lib/integrations.server";
 import { syncShop } from "../lib/compile.server";
 import { currentPlan } from "../lib/billing.server";
 import { planProblems } from "../lib/plans";
@@ -18,7 +17,6 @@ import {
   CONTENT_TYPES,
   DENIED_ACTIONS,
   NAMED_TYPES,
-  PROVIDERS,
   PICKER_TYPES,
   PRODUCT_TYPES,
   PROTECT_MODES,
@@ -37,7 +35,6 @@ import {
   type DeniedAction,
   type GateInput,
   type GateResource,
-  type Provider,
   type ProtectMode,
   type ResourceType,
 } from "../lib/gates";
@@ -78,10 +75,8 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     isNew,
     gateId: isNew ? null : params.id!,
     gate,
-    secureEnabled: shop.secureEnabled,
     storeUrl: (data?.shop?.primaryDomain?.url as string | undefined) ?? `https://${session.shop}`,
     inputLists: (await listInputLists(shop.id)) as ListOption[],
-    audiences: await allAudiences(shop.id),
     content: {
       page: (data?.pages?.nodes ?? []) as ContentOption[],
       blog: (data?.blogs?.nodes ?? []) as ContentOption[],
@@ -115,65 +110,10 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   return { ok: true as const, id: saved.id, created: isNew, syncError: sync.syncError };
 };
 
-/** List picker for newsletter (Klaviyo or Mailchimp lists) and Klaviyo membership (lists and segments). */
-function AudienceSelect({
-  condition,
-  audiences,
-  onChange,
-}: {
-  condition: ConditionInput;
-  audiences: Record<Provider, Audience[]>;
-  onChange: (c: ConditionInput) => void;
-}) {
-  const providers: Provider[] = condition.type === "klaviyo_member" ? ["klaviyo"] : ["klaviyo", "mailchimp"];
-  const options = providers.flatMap((provider) =>
-    audiences[provider]
-      .filter((a) => condition.type === "klaviyo_member" || a.kind === "list")
-      .map((a) => ({ ...a, provider, value: `${provider}:${a.kind}:${a.id}` })),
-  );
-  const current = condition.audience ? `${condition.provider}:${condition.audienceKind ?? "list"}:${condition.audience}` : "";
-  const missing = condition.audience && !options.some((o) => o.value === current);
-
-  if (!options.length && !condition.audience) {
-    return (
-      <s-paragraph color="subdued">
-        Connect {condition.type === "klaviyo_member" ? "Klaviyo" : "Klaviyo or Mailchimp"} under{" "}
-        <s-link href="/app/integrations">Integrations</s-link> to choose a list.
-      </s-paragraph>
-    );
-  }
-  return (
-    <s-select
-      label={condition.type === "klaviyo_member" ? "List or segment" : "Subscribe to list"}
-      value={current}
-      onChange={(e) => {
-        const picked = options.find((o) => o.value === e.currentTarget.value);
-        onChange({
-          ...condition,
-          provider: picked?.provider,
-          audience: picked?.id,
-          audienceKind: picked?.kind,
-          audienceName: picked ? `${picked.name}` : undefined,
-        });
-      }}
-    >
-      <s-option value="">Choose…</s-option>
-      {missing && <s-option value={current}>{condition.audienceName ?? condition.audience}</s-option>}
-      {options.map((o) => (
-        <s-option key={o.value} value={o.value}>
-          {PROVIDERS.find((p) => p.value === o.provider)?.label}: {o.name}
-          {o.kind === "segment" ? " (segment)" : ""}
-        </s-option>
-      ))}
-    </s-select>
-  );
-}
-
 function ConditionRow({
   condition,
   canRemove,
   inputLists,
-  audiences,
   storeUrl,
   onChange,
   onRemove,
@@ -181,7 +121,6 @@ function ConditionRow({
   condition: ConditionInput;
   canRemove: boolean;
   inputLists: ListOption[];
-  audiences: Record<Provider, Audience[]>;
   storeUrl: string;
   onChange: (c: ConditionInput) => void;
   onRemove: () => void;
@@ -239,21 +178,6 @@ function ConditionRow({
           />
         )}
         {meta?.input === "none" && meta.help && <s-paragraph color="subdued">{meta.help}</s-paragraph>}
-
-        {meta?.input === "audience" && (
-          <AudienceSelect condition={condition} audiences={audiences} onChange={onChange} />
-        )}
-
-        {meta?.input === "liquid" && (
-          <s-text-area
-            label="Liquid"
-            rows={4}
-            value={condition.liquid ?? ""}
-            placeholder={"{%- if customer.metafields.custom.tier == 'gold' -%}true{%- endif -%}"}
-            details={meta.help}
-            onInput={(e) => onChange({ ...condition, liquid: e.currentTarget.value })}
-          />
-        )}
 
         {(meta?.input === "products" || meta?.input === "variants") && (
           <s-stack gap="small">
@@ -427,8 +351,7 @@ function ConditionRow({
 }
 
 export default function GateEditor() {
-  const { isNew, gateId, gate: initial, content, inputLists, audiences, storeUrl, secureEnabled } =
-    useLoaderData<typeof loader>();
+  const { isNew, gateId, gate: initial, content, inputLists, storeUrl } = useLoaderData<typeof loader>();
   const [gate, setGate] = useState<GateInput>(initial);
   const fetcher = useFetcher<typeof action>();
   const shopify = useAppBridge();
@@ -494,8 +417,6 @@ export default function GateEditor() {
     setRules(gate.rules.map((rule, i) => (i === r ? { conditions } : rule)));
 
   const isStore = gate.resourceType === "store";
-  const isLiquid = gate.resourceType === "liquid";
-  const usesLiquid = isLiquid || gate.rules.some((r) => r.conditions.some((c) => c.type === "liquid"));
   const options = CONTENT_TYPES.includes(gate.resourceType) ? content[gate.resourceType] : [];
 
   return (
@@ -510,14 +431,6 @@ export default function GateEditor() {
         <s-button slot="secondary-actions" tone="critical" onClick={remove}>
           Delete
         </s-button>
-      )}
-
-      {usesLiquid && !secureEnabled && (
-        <s-banner tone="warning" heading="Custom Liquid needs secure mode">
-          Custom Liquid only runs once secure mode is on. Until then, custom Liquid gates cover no pages
-          and custom Liquid conditions never pass.{" "}
-          <s-link href="/app/secure">Set up secure mode</s-link>
-        </s-banner>
       )}
 
       {errors.length > 0 && (
@@ -550,9 +463,7 @@ export default function GateEditor() {
                 resourceType,
                 resources: [],
                 protect:
-                  resourceType === "liquid" || (g.protect === "commerce" && !PRODUCT_TYPES.includes(resourceType))
-                    ? "page"
-                    : g.protect,
+                  g.protect === "commerce" && !PRODUCT_TYPES.includes(resourceType) ? "page" : g.protect,
               }));
             }}
           >
@@ -588,17 +499,6 @@ export default function GateEditor() {
                 </s-paragraph>
               )}
             </s-stack>
-          )}
-
-          {isLiquid && (
-            <s-text-area
-              label="Liquid"
-              rows={6}
-              value={gate.liquidCode}
-              placeholder={"{%- if template.name == 'page' and page.handle contains 'members' -%}true{%- endif -%}"}
-              details="Output true on pages this gate covers. Runs inside your theme, so it can use any Liquid object (product, collection, page, request, customer...)."
-              onInput={(e) => set("liquidCode", e.currentTarget.value)}
-            />
           )}
 
           {NAMED_TYPES.includes(gate.resourceType) && (
@@ -721,7 +621,6 @@ export default function GateEditor() {
                         condition={c}
                         canRemove={rule.conditions.length > 1}
                         inputLists={inputLists}
-                        audiences={audiences}
                         storeUrl={storeUrl}
                         onChange={(next) =>
                           updateRule(
@@ -764,8 +663,7 @@ export default function GateEditor() {
             onChange={(e) => set("protect", e.currentTarget.value as ProtectMode)}
           >
             {PROTECT_MODES.filter(
-              (p) =>
-                (p.value !== "commerce" || PRODUCT_TYPES.includes(gate.resourceType)) && (!isLiquid || p.value === "page"),
+              (p) => p.value !== "commerce" || PRODUCT_TYPES.includes(gate.resourceType),
             ).map(
               (p) => (
                 <s-option key={p.value} value={p.value}>
@@ -838,7 +736,7 @@ export default function GateEditor() {
             />
           )}
 
-          {!isStore && !isLiquid && (
+          {!isStore && (
             <>
               <s-checkbox
                 label="Hide from collections and search results"
